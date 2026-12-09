@@ -92,6 +92,7 @@ enum {
 #include "foundation/sha256.h"
 #include "mcp/index_supervisor.h"
 #include "mcp/compact_out.h"
+#include "mcp/context_pack.h"
 #include "foundation/str_util.h"
 #include "foundation/workspace.h"
 #include "foundation/dump_verify.h"
@@ -535,6 +536,19 @@ typedef struct {
 } tool_def_t;
 
 static const tool_def_t TOOLS[] = {
+    {"context_pack",
+     "One-call context for a task in plain words: ranked symbols (bodies or signatures) "
+     "within token_budget, plus a certificate (completeness, risks, escalate line ranges). "
+     "If verdict is likely_complete, answer from the pack; otherwise read only the escalate "
+     "ranges. Repeats in a session come back as [seen] references.",
+     "{\"type\":\"object\",\"properties\":{\"project\":{\"type\":\"string\"},"
+     "\"task\":{\"type\":\"string\",\"description\":\"Question or change request, plain words\"},"
+     "\"token_budget\":{\"type\":\"integer\",\"default\":4000,\"minimum\":256,"
+     "\"maximum\":32000},"
+     "\"max_items\":{\"type\":\"integer\",\"default\":40},"
+     "\"dedupe\":{\"type\":\"boolean\",\"default\":true},"
+     "\"format\":{\"type\":\"string\",\"enum\":[\"text\",\"json\"]}},"
+     "\"required\":[\"project\",\"task\"]}"},
     {"index_repository",
      "Index a repository. full/moderate add semantics; fast omits them; cross-repo-intelligence "
      "links services. Reports coverage gaps. Waits for the whole index by default; a large repo "
@@ -923,6 +937,7 @@ typedef struct {
  * three schemas upfront (about 4.6K characters) while the rest stay deferred.
  * Clients that do not know the key ignore it, as MCP reserves `_meta`. */
 static const tool_annotation_def_t TOOL_ANNOTATIONS[] = {
+    {"context_pack", true, false, false, false, true},
     {"index_repository", false, false, true, false, false},
     {"search_graph", true, false, true, false, true},
     {"query_graph", true, false, true, false, false},
@@ -1003,11 +1018,17 @@ static bool mcp_tool_allowed(cbm_mcp_tool_profile_t profile, const char *name) {
         "search_graph",     "query_graph",      "trace_path",     "get_code_snippet",
         "get_file_outline", "get_graph_schema", "compare_graphs", "get_architecture",
         "search_code",      "list_projects",    "index_status",   "check_index_coverage",
-        "detect_changes",
+        "detect_changes",   "context_pack",
     };
     static const char *const scout_tools[] = {
         "search_graph",     "trace_path",    "get_code_snippet", "get_file_outline",
         "get_architecture", "list_projects", "index_status",     "check_index_coverage",
+        "context_pack",
+    };
+    /* Lean: the smallest surface that still answers with evidence. One call
+     * for context, one to expand relationships, one for exact source. */
+    static const char *const lean_tools[] = {
+        "context_pack", "trace_path", "get_code_snippet", "index_repository", "list_projects",
     };
     if (!name) {
         return false;
@@ -1023,6 +1044,9 @@ static bool mcp_tool_allowed(cbm_mcp_tool_profile_t profile, const char *name) {
     } else if (profile == CBM_MCP_TOOL_PROFILE_SCOUT) {
         allowed = scout_tools;
         allowed_count = sizeof(scout_tools) / sizeof(scout_tools[0]);
+    } else if (profile == CBM_MCP_TOOL_PROFILE_LEAN) {
+        allowed = lean_tools;
+        allowed_count = sizeof(lean_tools) / sizeof(lean_tools[0]);
     }
     for (size_t i = 0U; i < allowed_count; i++) {
         if (strcmp(name, allowed[i]) == 0) {
@@ -1033,6 +1057,9 @@ static bool mcp_tool_allowed(cbm_mcp_tool_profile_t profile, const char *name) {
 }
 
 static const char *mcp_tool_profile_name(cbm_mcp_tool_profile_t profile) {
+    if (profile == CBM_MCP_TOOL_PROFILE_LEAN) {
+        return "lean";
+    }
     return profile == CBM_MCP_TOOL_PROFILE_SCOUT ? "scout" : "analysis";
 }
 
@@ -1055,6 +1082,10 @@ int cbm_mcp_parse_tool_profile_args(int argc, const char *const argv[const],
             *profile_out = CBM_MCP_TOOL_PROFILE_SCOUT;
             continue;
         }
+        if (strcmp(arg, "--tool-profile=lean") == 0) {
+            *profile_out = CBM_MCP_TOOL_PROFILE_LEAN;
+            continue;
+        }
         if (strcmp(arg, "--tool-profile") == 0) {
             if (i + 1 >= argc || !argv[i + 1]) {
                 return -1;
@@ -1063,6 +1094,8 @@ int cbm_mcp_parse_tool_profile_args(int argc, const char *const argv[const],
                 *profile_out = CBM_MCP_TOOL_PROFILE_ANALYSIS;
             } else if (strcmp(argv[i + 1], "scout") == 0) {
                 *profile_out = CBM_MCP_TOOL_PROFILE_SCOUT;
+            } else if (strcmp(argv[i + 1], "lean") == 0) {
+                *profile_out = CBM_MCP_TOOL_PROFILE_LEAN;
             } else {
                 return -1;
             }
@@ -1945,6 +1978,7 @@ struct cbm_mcp_server {
     char *active_request_id_str;     /* string JSON-RPC id of the in-progress tool call */
     cbm_mcp_tool_profile_t tool_profile;
     cbm_architecture_jobs_t *architecture_jobs;
+    cbm_cpack_session_t *cpack_session; /* context_pack session delta memory */
 };
 
 cbm_mcp_server_t *cbm_mcp_server_new(const char *store_path) {
@@ -2136,6 +2170,7 @@ void cbm_mcp_server_free(cbm_mcp_server_t *srv) {
         return;
     }
     cbm_architecture_jobs_free(srv->architecture_jobs);
+    cbm_cpack_session_free(srv->cpack_session);
     if (srv->autoindex_active) {
         cbm_thread_join(&srv->autoindex_tid);
     }
@@ -22092,6 +22127,34 @@ enum {
  * response is honest about resolution: only pairs whose BOTH endpoints
  * exist as indexed symbols are stored, and up to 10 unresolved names come
  * back so the producer can fix its naming instead of silently losing data. */
+/* context_pack: certificate-guided budgeted context (src/mcp/context_pack.c). */
+static char *handle_context_pack(cbm_mcp_server_t *srv, const char *args) {
+    char *project = get_project_arg(args);
+    cbm_store_t *store = resolve_store(srv, project);
+    REQUIRE_STORE(store, project);
+    char *not_indexed = verify_project_indexed(store, project);
+    if (not_indexed) {
+        free(project);
+        return not_indexed;
+    }
+    cbm_project_t proj = {0};
+    const char *root = NULL;
+    if (cbm_store_get_project(store, project, &proj) == CBM_STORE_OK) {
+        root = proj.root_path;
+    }
+    if (srv && !srv->cpack_session) {
+        srv->cpack_session = cbm_cpack_session_new();
+    }
+    char err[256] = "";
+    char *pack = cbm_context_pack(cbm_store_get_db(store), project, root, args,
+                                  srv ? srv->cpack_session : NULL, err, sizeof(err));
+    char *result = cbm_mcp_text_result(pack ? pack : err, pack == NULL);
+    free(pack);
+    cbm_project_free_fields(&proj);
+    free(project);
+    return result;
+}
+
 static char *handle_ingest_traces(cbm_mcp_server_t *srv, const char *args) {
     char *project = get_project_arg(args);
     bool mutation_held = false;
@@ -22360,6 +22423,9 @@ static char *dispatch_tool(cbm_mcp_server_t *srv, const char *tool_name, const c
     if (strcmp(tool_name, "ingest_traces") == 0) {
         return handle_ingest_traces(srv, args_json);
     }
+    if (strcmp(tool_name, "context_pack") == 0) {
+        return handle_context_pack(srv, args_json);
+    }
     char msg[CBM_SZ_256];
     snprintf(msg, sizeof(msg), "unknown tool: %s", tool_name);
     return cbm_mcp_text_result(msg, true);
@@ -22373,7 +22439,7 @@ static bool mcp_tool_reads_in_batch(const char *tool_name) {
     static const char *const batched[] = {
         "query_graph",      "trace_path",           "trace_call_path",  "search_graph",
         "get_architecture", "get_graph_schema",     "get_code_snippet", "get_file_outline",
-        "compare_graphs",   "check_index_coverage",
+        "compare_graphs",   "check_index_coverage", "context_pack",
     };
     for (size_t i = 0; tool_name && i < sizeof(batched) / sizeof(batched[0]); i++) {
         if (strcmp(tool_name, batched[i]) == 0) {
