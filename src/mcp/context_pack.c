@@ -22,12 +22,14 @@ enum {
     CP_MAX_IDENTS = 8,
     CP_TERM_LEN = 48,
     CP_MAX_CANDS = 800,
-    CP_SEED_LIMIT = 120,
+    CP_SEED_LIMIT = 300,
     CP_EXPAND_SEEDS = 25,
     CP_HOP_LIMIT = 40,
     CP_INDUCED_LIMIT = 200,
-    CP_COST_WINDOW = 90,
+    CP_COST_WINDOW = 160,
     CP_MAX_FILE_BYTES = 4 * 1024 * 1024,
+    CP_TEXT_SCAN_BYTES = 64 * 1024 * 1024, /* cap on source text scanned per call */
+    CP_TEXT_CANDS = 300,
     CP_DEFAULT_BUDGET = 4000,
     CP_MIN_BUDGET = 256,
     CP_MAX_BUDGET = 32000,
@@ -43,15 +45,15 @@ enum {
 static const double CP_PPR_ALPHA = 0.25;
 static const double CP_REL_SEED_W = 0.55;
 static const double CP_REL_PPR_W = 0.45;
-static const double CP_SIG_VALUE = 0.35;
+static const double CP_SIG_VALUE = 0.2;
 static const double CP_FILE_DIVERSITY = 0.35;
-static const double CP_STOP_FRAC = 0.06;
+static const double CP_STOP_FRAC = 0.01; /* default min_gain */
 static const double CP_TRUNC_FRAC = 0.5;
 /* Budgeted greedy by gain/cost alone over-selects tiny items; tempering the
  * cost (gain / cost^beta) is the usual remedy for budgeted coverage. */
 static const double CP_COST_BETA = 0.5;
-static const double CP_BODY_FLOOR = 0.25; /* min rel/max_rel for a body */
-static const double CP_SIG_FLOOR = 0.12;  /* min rel/max_rel for a signature */
+static const double CP_BODY_FLOOR = 0.08; /* min rel/max_rel for a body */
+static const double CP_SIG_FLOOR = 0.05;  /* min rel/max_rel for a signature */
 
 static double label_prior(const char *label) {
     if (strcmp(label, "Function") == 0 || strcmp(label, "Method") == 0 ||
@@ -65,6 +67,10 @@ static double label_prior(const char *label) {
     }
     if (strcmp(label, "Macro") == 0) {
         return 0.6;
+    }
+    if (strcmp(label, "Section") == 0 || strcmp(label, "Document") == 0 ||
+        strcmp(label, "Page") == 0) {
+        return 0.4; /* documentation: useful context, rarely the edit site */
     }
     return 0.75;
 }
@@ -159,9 +165,9 @@ static uint64_t fnv1a(const void *data, size_t n, uint64_t h) {
 static const uint64_t FNV_OFFSET = 1469598103934665603ULL;
 
 int cbm_cpack_estimate_tokens(size_t bytes) {
-    /* Code averages ~3.6–4 bytes per BPE token; 4 keeps the estimate stable
-     * and slightly optimistic. The research harness measures real tokens. */
-    return (int)((bytes + 3) / 4);
+    /* Source code averages about 3.5 bytes per BPE token (measured with
+     * o200k_base on the evaluation corpus); estimate with that ratio. */
+    return (int)((bytes * 2 + 6) / 7);
 }
 
 /* ── Session memory (session delta context) ─────────────────────────── */
@@ -470,6 +476,9 @@ typedef struct {
     int file_cap;
 
     bool no_ppr;        /* ablation: rank by seeds only */
+    bool no_text;       /* ablation: no source-text seeding channel */
+    bool text_truncated; /* the text scan hit CP_TEXT_SCAN_BYTES */
+    double *text_score; /* per candidate, IDF-weighted task-term coverage of its body */
     bool no_signatures; /* ablation: bodies only (no render levels) */
     sqlite3_stmt *node_stmt;
     sqlite3_stmt *out_stmt;
@@ -710,6 +719,206 @@ static double weighted_term_hits(const cp_ctx_t *c, const char *s) {
     return c->idf_sum > 0.0 ? w / c->idf_sum : 0.0;
 }
 
+typedef struct {
+    int idx;
+    double key;
+} cp_order_t;
+
+static int cmp_order_desc(const void *a, const void *b) {
+    const cp_order_t *x = a, *y = b;
+    if (x->key < y->key) {
+        return 1;
+    }
+    if (x->key > y->key) {
+        return -1;
+    }
+    return x->idx - y->idx;
+}
+
+/* ── Step 1b: source-text seeding ─────────────────────────────────────
+ * The node FTS index holds names and docstrings, not code. Scan the source of
+ * indexed files for task terms and attribute each hit line to its innermost
+ * enclosing symbol, so words that only occur inside bodies still seed. */
+
+typedef struct {
+    int64_t id;
+    int sl;
+    int el;
+    uint32_t mask; /* task terms present in this symbol's lines */
+} cp_span_t;
+
+static int file_index(cp_ctx_t *c, const char *path);
+static void file_load(cp_ctx_t *c, cp_file_t *f);
+
+static void text_seed(cp_ctx_t *c, double **out_ids_scores, int64_t **out_ids, int *out_n) {
+    *out_ids_scores = NULL;
+    *out_ids = NULL;
+    *out_n = 0;
+    if (c->term_count == 0 || !c->root) {
+        return;
+    }
+    sqlite3_stmt *fs = NULL, *ns = NULL;
+    const char *files_sql =
+        "SELECT DISTINCT file_path FROM nodes WHERE project=?1 AND label IN "
+        "('Function','Method','Class','Interface','Type','Struct','Enum','Trait','Route')";
+    const char *nodes_sql =
+        "SELECT id, start_line, end_line FROM nodes WHERE project=?1 AND file_path=?2 AND label IN "
+        "('Function','Method','Class','Interface','Type','Struct','Enum','Trait','Route')";
+    if (sqlite3_prepare_v2(c->db, files_sql, -1, &fs, NULL) != SQLITE_OK ||
+        sqlite3_prepare_v2(c->db, nodes_sql, -1, &ns, NULL) != SQLITE_OK) {
+        sqlite3_finalize(fs);
+        sqlite3_finalize(ns);
+        return;
+    }
+    sqlite3_bind_text(fs, 1, c->project, -1, SQLITE_TRANSIENT);
+    size_t scanned = 0;
+    int df[CP_MAX_TERMS] = {0};
+    int nfiles_total = 0;
+    cp_span_t *spans = NULL;
+    int nspans = 0, cap = 0;
+    size_t tlen[CP_MAX_TERMS];
+    for (int t = 0; t < c->term_count; t++) {
+        tlen[t] = strlen(c->terms[t]);
+    }
+    while (sqlite3_step(fs) == SQLITE_ROW) {
+        const char *path = (const char *)sqlite3_column_text(fs, 0);
+        if (!path || !path[0]) {
+            continue;
+        }
+        nfiles_total++;
+        if (scanned >= CP_TEXT_SCAN_BYTES) {
+            c->text_truncated = true;
+            continue;
+        }
+        /* Scan without caching unless a term occurs: most files never match. */
+        int fi = file_index(c, path);
+        if (fi < 0) {
+            continue;
+        }
+        cp_file_t *f = &c->files[fi];
+        file_load(c, f);
+        if (!f->readable) {
+            continue;
+        }
+        scanned += f->len;
+        uint32_t *line_mask = NULL;
+        uint32_t file_mask = 0;
+        for (int ln = 0; ln < f->line_count; ln++) {
+            const char *a = f->data + f->line_off[ln];
+            const char *b = f->data + f->line_off[ln + 1];
+            uint32_t m = 0;
+            for (int t = 0; t < c->term_count; t++) {
+                size_t L = tlen[t];
+                for (const char *p = a; p + L <= b; p++) {
+                    if ((*p | 0x20) == c->terms[t][0] && strncasecmp(p, c->terms[t], L) == 0) {
+                        m |= 1u << t;
+                        break;
+                    }
+                }
+            }
+            if (m) {
+                if (!line_mask) {
+                    line_mask = calloc((size_t)f->line_count + 1, sizeof(uint32_t));
+                    if (!line_mask) {
+                        break;
+                    }
+                }
+                line_mask[ln + 1] = m;
+                file_mask |= m;
+            }
+        }
+        for (int t = 0; t < c->term_count; t++) {
+            if (file_mask & (1u << t)) {
+                df[t]++;
+            }
+        }
+        if (!line_mask) {
+            /* No hit: drop the file text again to bound memory. */
+            free(f->data);
+            free(f->line_off);
+            f->data = NULL;
+            f->line_off = NULL;
+            f->readable = false;
+            f->loaded = false;
+            continue;
+        }
+        sqlite3_reset(ns);
+        sqlite3_bind_text(ns, 1, c->project, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(ns, 2, path, -1, SQLITE_TRANSIENT);
+        int first = nspans;
+        while (sqlite3_step(ns) == SQLITE_ROW) {
+            if (nspans >= cap) {
+                int ncap = cap ? cap * 2 : 1024;
+                cp_span_t *n = realloc(spans, sizeof(cp_span_t) * (size_t)ncap);
+                if (!n) {
+                    break;
+                }
+                spans = n;
+                cap = ncap;
+            }
+            cp_span_t *sp = &spans[nspans++];
+            sp->id = sqlite3_column_int64(ns, 0);
+            sp->sl = sqlite3_column_int(ns, 1);
+            sp->el = sqlite3_column_int(ns, 2);
+            if (sp->el < sp->sl) {
+                sp->el = sp->sl;
+            }
+            sp->mask = 0;
+        }
+        /* Innermost enclosing symbol per hit line. */
+        for (int ln = 1; ln <= f->line_count; ln++) {
+            if (!line_mask[ln]) {
+                continue;
+            }
+            int best = -1;
+            for (int k = first; k < nspans; k++) {
+                if (spans[k].sl <= ln && spans[k].el >= ln &&
+                    (best < 0 || spans[k].el - spans[k].sl < spans[best].el - spans[best].sl)) {
+                    best = k;
+                }
+            }
+            if (best >= 0) {
+                spans[best].mask |= line_mask[ln];
+            }
+        }
+        free(line_mask);
+    }
+    sqlite3_finalize(fs);
+    sqlite3_finalize(ns);
+    if (nspans == 0) {
+        free(spans);
+        return;
+    }
+    double idf[CP_MAX_TERMS], idf_sum = 0.0;
+    for (int t = 0; t < c->term_count; t++) {
+        idf[t] = log(((double)nfiles_total + 1.0) / ((double)df[t] + 1.0)) + 0.1;
+        idf_sum += idf[t];
+    }
+    double *scores = malloc(sizeof(double) * (size_t)nspans);
+    int64_t *ids = malloc(sizeof(int64_t) * (size_t)nspans);
+    int n = 0;
+    if (scores && ids) {
+        for (int k = 0; k < nspans; k++) {
+            if (!spans[k].mask) {
+                continue;
+            }
+            double w = 0.0;
+            for (int t = 0; t < c->term_count; t++) {
+                if (spans[k].mask & (1u << t)) {
+                    w += idf[t];
+                }
+            }
+            scores[n] = idf_sum > 0.0 ? w / idf_sum : 0.0;
+            ids[n] = spans[k].id;
+            n++;
+        }
+    }
+    free(spans);
+    *out_ids_scores = scores;
+    *out_ids = ids;
+    *out_n = n;
+}
+
 static int seed_candidates(cp_ctx_t *c) {
     compute_idf(c);
     if (c->term_count == 0 && c->ident_count == 0) {
@@ -730,8 +939,8 @@ static int seed_candidates(cp_ctx_t *c) {
         const char *sql =
             "SELECT n.id, n.label, n.name, n.qualified_name, n.file_path, n.start_line, "
             "n.end_line, f.score FROM ("
-            "  SELECT rowid, bm25(nodes_fts, 4.0, 1.5, 0.0, 0.5, 0.3) AS score FROM nodes_fts "
-            "  WHERE nodes_fts MATCH ?1 ORDER BY score LIMIT 1500"
+            "  SELECT rowid, bm25(nodes_fts, 3.0, 1.0, 0.0, 0.5, 1.0) AS score FROM nodes_fts "
+            "  WHERE nodes_fts MATCH ?1 ORDER BY score LIMIT 3000"
             ") f JOIN nodes n ON n.id = f.rowid WHERE n.project = ?2 "
             "AND n.label NOT IN ('File','Folder','Project','Variable','Field','Branch','EnvVar',"
             "'Process','Package') ORDER BY f.score LIMIT ?3";
@@ -780,12 +989,38 @@ static int seed_candidates(cp_ctx_t *c) {
         sqlite3_finalize(st);
     }
 
+    /* Source-text channel: add the strongest body matches as candidates. */
+    double *text = calloc(CP_MAX_CANDS, sizeof(double));
+    if (text && !c->no_text) {
+        double *tscores = NULL;
+        int64_t *tids = NULL;
+        int tn = 0;
+        text_seed(c, &tscores, &tids, &tn);
+        cp_order_t *tord = tn > 0 ? malloc(sizeof(cp_order_t) * (size_t)tn) : NULL;
+        if (tord) {
+            for (int i = 0; i < tn; i++) {
+                tord[i] = (cp_order_t){i, tscores[i]};
+            }
+            qsort(tord, (size_t)tn, sizeof(cp_order_t), cmp_order_desc);
+            int take = tn < CP_TEXT_CANDS ? tn : CP_TEXT_CANDS;
+            for (int i = 0; i < take; i++) {
+                int k = cand_by_id(c, tids[tord[i].idx]);
+                if (k >= 0 && tord[i].key > text[k]) {
+                    text[k] = tord[i].key;
+                }
+            }
+            free(tord);
+        }
+        free(tscores);
+        free(tids);
+    }
     int seeds = 0;
     for (int k = 0; k < c->ncands; k++) {
         cp_cand_t *x = &c->cands[k];
         double bm = best_bm > 0.0 ? raw_bm[k] / best_bm : 0.0;
         double name_w = weighted_term_hits(c, x->name);
-        double s = 0.5 * bm + 0.5 * name_w;
+        double tw = text ? text[k] : 0.0;
+        double s = c->no_text ? 0.5 * bm + 0.5 * name_w : 0.3 * bm + 0.3 * name_w + 0.4 * tw;
         if (exact && exact[k]) {
             s += 1.0;
         }
@@ -796,26 +1031,11 @@ static int seed_candidates(cp_ctx_t *c) {
     }
     free(raw_bm);
     free(exact);
+    free(text);
     return seeds;
 }
 
 /* ── Step 2: expansion + personalized PageRank ──────────────────────── */
-
-typedef struct {
-    int idx;
-    double key;
-} cp_order_t;
-
-static int cmp_order_desc(const void *a, const void *b) {
-    const cp_order_t *x = a, *y = b;
-    if (x->key < y->key) {
-        return 1;
-    }
-    if (x->key > y->key) {
-        return -1;
-    }
-    return x->idx - y->idx;
-}
 
 static void hop(cp_ctx_t *c, sqlite3_stmt *st, int from, bool outbound) {
     sqlite3_reset(st);
@@ -944,6 +1164,42 @@ static void expand_and_rank(cp_ctx_t *c) {
         double w_seed = c->no_ppr ? 1.0 : CP_REL_SEED_W;
         double w_ppr = c->no_ppr ? 0.0 : CP_REL_PPR_W;
         c->cands[i].rel = (w_seed * s + w_ppr * q) * label_prior(c->cands[i].label);
+    }
+    /* Hierarchical relevance: a file whose symbols match the task as a whole
+     * lifts its other symbols (edits cluster in files). */
+    double *fsum = calloc((size_t)n, sizeof(double));
+    if (fsum) {
+        double fmax = 0.0;
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j <= i; j++) {
+                if (strcmp(c->cands[j].file, c->cands[i].file) == 0) {
+                    fsum[j] += c->cands[i].seed;
+                    if (j != i) {
+                        break;
+                    }
+                }
+            }
+        }
+        /* fsum[j] is accumulated on the first candidate of each file. */
+        double *fval = calloc((size_t)n, sizeof(double));
+        if (fval) {
+            for (int i = 0; i < n; i++) {
+                for (int j = 0; j <= i; j++) {
+                    if (strcmp(c->cands[j].file, c->cands[i].file) == 0) {
+                        fval[i] = fsum[j];
+                        break;
+                    }
+                }
+                if (fval[i] > fmax) {
+                    fmax = fval[i];
+                }
+            }
+            for (int i = 0; i < n && fmax > 0.0; i++) {
+                c->cands[i].rel = 0.8 * c->cands[i].rel + 0.2 * (fval[i] / fmax);
+            }
+            free(fval);
+        }
+        free(fsum);
     }
     free(p);
     free(r);
@@ -1164,7 +1420,7 @@ static int level_cost(const cp_cand_t *k, int level) {
 }
 
 static void select_greedy(cp_ctx_t *c, int *window, int nwin, int budget, int max_items,
-                          double max_rel, cp_usage_t *u) {
+                          double max_rel, double min_gain, cp_usage_t *u) {
     memset(u, 0, sizeof(*u));
     u->used = 60; /* header + certificate overhead reserve */
     for (;;) {
@@ -1212,7 +1468,7 @@ static void select_greedy(cp_ctx_t *c, int *window, int nwin, int budget, int ma
                 }
             }
         }
-        if (best < 0 || best_gain < CP_STOP_FRAC * max_rel * max_rel * max_rel) {
+        if (best < 0 || best_gain < min_gain * max_rel * max_rel * max_rel) {
             break;
         }
         cp_cand_t *k = &c->cands[best];
@@ -1970,11 +2226,28 @@ char *cbm_context_pack(sqlite3 *db, const char *project, const char *root_path,
     }
     int budget =
         json_int(aroot, "token_budget", CP_DEFAULT_BUDGET, CP_MIN_BUDGET, CP_MAX_BUDGET);
-    int max_items = json_int(aroot, "max_items", CP_DEFAULT_ITEMS, 1, CP_MAX_ITEMS);
-    int max_body_lines = json_int(aroot, "max_body_lines", CP_DEFAULT_BODY_LINES, 5, 400);
+    /* Item and body caps scale with the budget so a larger budget buys both
+     * more symbols and longer bodies. */
+    int scaled_items = budget / 100;
+    scaled_items = scaled_items < CP_DEFAULT_ITEMS ? CP_DEFAULT_ITEMS
+                   : scaled_items > CP_MAX_ITEMS   ? CP_MAX_ITEMS
+                                                   : scaled_items;
+    int scaled_lines = budget / 40;
+    scaled_lines = scaled_lines < CP_DEFAULT_BODY_LINES ? CP_DEFAULT_BODY_LINES
+                   : scaled_lines > 300                 ? 300
+                                                        : scaled_lines;
+    int max_items = json_int(aroot, "max_items", scaled_items, 1, CP_MAX_ITEMS);
+    int max_body_lines = json_int(aroot, "max_body_lines", scaled_lines, 5, 400);
     bool dedupe = json_bool(aroot, "dedupe", true);
     bool features = json_bool(aroot, "features", false);
     bool no_ppr = json_bool(aroot, "ablate_ppr", false);
+    bool no_text = json_bool(aroot, "ablate_text", false);
+    double min_gain = CP_STOP_FRAC;
+    yyjson_val *mg = yyjson_obj_get(aroot, "min_gain");
+    if (mg && yyjson_is_num(mg)) {
+        min_gain = yyjson_get_num(mg);
+        min_gain = min_gain < 0.0 ? 0.0 : (min_gain > 1.0 ? 1.0 : min_gain);
+    }
     bool no_signatures = json_bool(aroot, "ablate_levels", false);
     const char *fmt = yyjson_get_str(yyjson_obj_get(aroot, "format"));
     bool as_json = fmt && strcmp(fmt, "json") == 0;
@@ -1986,6 +2259,7 @@ char *cbm_context_pack(sqlite3 *db, const char *project, const char *root_path,
     c.project = project;
     c.root = root_path;
     c.no_ppr = no_ppr;
+    c.no_text = no_text;
     c.no_signatures = no_signatures;
     c.term_count = cbm_cpack_tokenize(task, c.terms, CP_MAX_TERMS);
     c.ident_count = extract_idents(task, c.idents, CP_MAX_IDENTS);
@@ -2048,7 +2322,7 @@ char *cbm_context_pack(sqlite3 *db, const char *project, const char *root_path,
     free(ord);
 
     cp_usage_t usage;
-    select_greedy(&c, window, nwin, budget, max_items, max_rel, &usage);
+    select_greedy(&c, window, nwin, budget, max_items, max_rel, min_gain, &usage);
     cp_cert_t *cert = calloc(1, sizeof(cp_cert_t));
     char *out = NULL;
     if (cert) {
