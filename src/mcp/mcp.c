@@ -537,10 +537,8 @@ typedef struct {
 
 static const tool_def_t TOOLS[] = {
     {"context_pack",
-     "One-call context for a task in plain words: ranked symbols (bodies or signatures) "
-     "within token_budget, plus a certificate (completeness, risks, escalate line ranges). "
-     "If verdict is likely_complete, answer from the pack; otherwise read only the escalate "
-     "ranges. Repeats in a session come back as [seen] references.",
+     "Context for a plain-words task in one call: ranked code within token_budget plus a "
+     "certificate. likely_complete: answer from it; else read only its escalate ranges.",
      "{\"type\":\"object\",\"properties\":{\"project\":{\"type\":\"string\"},"
      "\"task\":{\"type\":\"string\",\"description\":\"Question or change request, plain words\"},"
      "\"token_budget\":{\"type\":\"integer\",\"default\":4000,\"minimum\":256,"
@@ -937,7 +935,7 @@ typedef struct {
  * three schemas upfront (about 4.6K characters) while the rest stay deferred.
  * Clients that do not know the key ignore it, as MCP reserves `_meta`. */
 static const tool_annotation_def_t TOOL_ANNOTATIONS[] = {
-    {"context_pack", true, false, false, false, true},
+    {"context_pack", true, false, false, false, false},
     {"index_repository", false, false, true, false, false},
     {"search_graph", true, false, true, false, true},
     {"query_graph", true, false, true, false, false},

@@ -1435,7 +1435,8 @@ TEST(mcp_metadata_byte_budget) {
      * (256 for the pattern hints, 256 for the BM25-vs-name_pattern guidance).
      * Only detect_changes may exceed the 3200-byte per-tool ceiling,
      * with its own 4096-byte bound. */
-    ASSERT_LT((int)strlen(json), (21 * 1024) + 512);
+    /* +1 KiB for context_pack (certificate-guided budgeted context). */
+    ASSERT_LT((int)strlen(json), (22 * 1024) + 512);
 
     yyjson_doc *doc = yyjson_read(json, strlen(json), 0);
     ASSERT_NOT_NULL(doc);
@@ -1565,6 +1566,9 @@ TEST(mcp_tools_have_behavior_annotations) {
         /* Observation counts accumulate on retries, and ingestion can evict
          * old runs to enforce retention. Both effects change stored data. */
         {"ingest_traces", false, true, false, false},
+        /* Read-only; not idempotent because session delta memory changes
+         * later responses ([seen] references). */
+        {"context_pack", true, false, false, false},
     };
 
     char *json = cbm_mcp_tools_list();
@@ -2345,7 +2349,7 @@ TEST(server_handle_analysis_profile_filters_and_rejects_mutators) {
         "search_graph",     "query_graph",      "trace_path",     "get_code_snippet",
         "get_file_outline", "get_graph_schema", "compare_graphs", "get_architecture",
         "search_code",      "list_projects",    "index_status",   "check_index_coverage",
-        "detect_changes",
+        "detect_changes",   "context_pack",
     };
     ASSERT_EQ(mcp_response_tool_count(resp), sizeof(analysis_tools) / sizeof(analysis_tools[0]));
     for (size_t i = 0U; i < sizeof(analysis_tools) / sizeof(analysis_tools[0]); i++) {
@@ -2361,6 +2365,29 @@ TEST(server_handle_analysis_profile_filters_and_rejects_mutators) {
     ASSERT_NOT_NULL(strstr(resp, "isError"));
     free(resp);
 
+    cbm_mcp_server_free(srv);
+    PASS();
+}
+
+TEST(server_handle_lean_profile_exposes_minimal_surface) {
+    cbm_mcp_server_t *srv = cbm_mcp_server_new(NULL);
+    ASSERT_NOT_NULL(srv);
+    cbm_mcp_server_set_tool_profile(srv, CBM_MCP_TOOL_PROFILE_LEAN);
+    char *resp = cbm_mcp_server_handle(srv, "{\"jsonrpc\":\"2.0\",\"id\":230,\"method\":\"tools/list\"}");
+    ASSERT_NOT_NULL(resp);
+    ASSERT_EQ(mcp_response_tool_count(resp), 5U);
+    ASSERT_TRUE(mcp_response_has_exact_tool(resp, "context_pack"));
+    ASSERT_TRUE(mcp_response_has_exact_tool(resp, "trace_path"));
+    ASSERT_TRUE(mcp_response_has_exact_tool(resp, "get_code_snippet"));
+    ASSERT_FALSE(mcp_response_has_exact_tool(resp, "search_graph"));
+    ASSERT_FALSE(mcp_response_has_exact_tool(resp, "delete_project"));
+    free(resp);
+    resp = cbm_mcp_server_handle(srv, "{\"jsonrpc\":\"2.0\",\"id\":231,\"method\":\"tools/call\","
+                                      "\"params\":{\"name\":\"delete_project\","
+                                      "\"arguments\":{\"project\":\"anything\"}}}");
+    ASSERT_NOT_NULL(resp);
+    ASSERT_NOT_NULL(strstr(resp, "isError"));
+    free(resp);
     cbm_mcp_server_free(srv);
     PASS();
 }
@@ -2385,7 +2412,8 @@ TEST(server_handle_scout_profile_exposes_only_the_fast_tier) {
 
     resp = cbm_mcp_server_handle(srv, "{\"jsonrpc\":\"2.0\",\"id\":223,\"method\":\"tools/list\"}");
     ASSERT_NOT_NULL(resp);
-    ASSERT_EQ(mcp_response_tool_count(resp), 8U);
+    ASSERT_EQ(mcp_response_tool_count(resp), 9U);
+    ASSERT_TRUE(mcp_response_has_exact_tool(resp, "context_pack"));
     ASSERT_TRUE(mcp_response_has_exact_tool(resp, "search_graph"));
     ASSERT_TRUE(mcp_response_has_exact_tool(resp, "trace_path"));
     ASSERT_TRUE(mcp_response_has_exact_tool(resp, "get_code_snippet"));
@@ -29110,6 +29138,7 @@ SUITE(mcp) {
     RUN_TEST(server_handle_tools_list_defaults_to_all_tools_and_accepts_cursor);
     RUN_TEST(server_handle_analysis_profile_filters_and_rejects_mutators);
     RUN_TEST(server_handle_scout_profile_exposes_only_the_fast_tier);
+    RUN_TEST(server_handle_lean_profile_exposes_minimal_surface);
     RUN_TEST(analysis_profile_arguments_fail_closed_and_disable_http);
     RUN_TEST(hook_windows_path_containment_is_case_insensitive_and_segment_safe);
     RUN_TEST(server_handle_prompts_list_workflows);
