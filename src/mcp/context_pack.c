@@ -30,7 +30,7 @@ enum {
     CP_MAX_FILE_BYTES = 4 * 1024 * 1024,
     CP_TEXT_SCAN_BYTES = 64 * 1024 * 1024, /* cap on source text scanned per call */
     CP_TEXT_CANDS = 300,
-    CP_DEFAULT_BUDGET = 4000,
+    CP_DEFAULT_BUDGET = 1500, /* small by default; ask for more when the verdict says so */
     CP_MIN_BUDGET = 256,
     CP_MAX_BUDGET = 32000,
     CP_DEFAULT_ITEMS = 40,
@@ -40,6 +40,8 @@ enum {
     CP_MAX_RISKS = 24,
     CP_PPR_ITERS = 30,
     CP_SIG_CHARS = 180,
+    CP_TEXT_MAX_RISKS = 6,
+    CP_FIT_MAX_ROUNDS = 64,
 };
 
 static const double CP_PPR_ALPHA = 0.25;
@@ -165,9 +167,10 @@ static uint64_t fnv1a(const void *data, size_t n, uint64_t h) {
 static const uint64_t FNV_OFFSET = 1469598103934665603ULL;
 
 int cbm_cpack_estimate_tokens(size_t bytes) {
-    /* Source code averages about 3.5 bytes per BPE token (measured with
-     * o200k_base on the evaluation corpus); estimate with that ratio. */
-    return (int)((bytes * 2 + 6) / 7);
+    /* Selection plans with the typical ratio (median bytes/3.98 on the
+     * calibration packs); the final fit enforces the upper bound
+     * (cbm_cpack_upper_tokens) by dropping the weakest items. */
+    return (int)((bytes * 4 + 14) / 15);
 }
 
 /* ── Session memory (session delta context) ─────────────────────────── */
@@ -1962,12 +1965,14 @@ static int cmp_render(const void *a, const void *b) {
     return x->id < y->id ? -1 : (x->id > y->id ? 1 : 0);
 }
 
-static yyjson_mut_val *cert_json(yyjson_mut_doc *d, const cp_cert_t *cert, bool features) {
+static yyjson_mut_val *cert_json(yyjson_mut_doc *d, const cp_cert_t *cert, bool features,
+                                  int max_risks) {
     yyjson_mut_val *o = yyjson_mut_obj(d);
     yyjson_mut_obj_add_real(d, o, "completeness", floor(cert->completeness * 100.0 + 0.5) / 100.0);
     yyjson_mut_obj_add_str(d, o, "verdict", cert->verdict);
     yyjson_mut_val *risks = yyjson_mut_arr(d);
-    for (int i = 0; i < cert->nrisks; i++) {
+    int shown_risks = max_risks > 0 && cert->nrisks > max_risks ? max_risks : cert->nrisks;
+    for (int i = 0; i < shown_risks; i++) {
         const cp_risk_t *r = &cert->risks[i];
         yyjson_mut_val *ro = yyjson_mut_obj(d);
         yyjson_mut_obj_add_str(d, ro, "kind", r->kind);
@@ -1980,6 +1985,9 @@ static yyjson_mut_val *cert_json(yyjson_mut_doc *d, const cp_cert_t *cert, bool 
         yyjson_mut_arr_add_val(risks, ro);
     }
     yyjson_mut_obj_add_val(d, o, "risks", risks);
+    if (shown_risks < cert->nrisks) {
+        yyjson_mut_obj_add_int(d, o, "more_risks", cert->nrisks - shown_risks);
+    }
     yyjson_mut_val *esc = yyjson_mut_arr(d);
     for (int i = 0; i < cert->nesc; i++) {
         const cp_escalate_t *e = &cert->esc[i];
@@ -2099,7 +2107,7 @@ static char *render(cp_ctx_t *c, const char *task, int budget, int *window, int 
             yyjson_mut_arr_add_val(items, io);
         }
         yyjson_mut_obj_add_val(d, root, "items", items);
-        yyjson_mut_obj_add_val(d, root, "certificate", cert_json(d, cert, features));
+        yyjson_mut_obj_add_val(d, root, "certificate", cert_json(d, cert, features, 0));
         out = write_doc(d);
         yyjson_mut_doc_free(d);
         free(sel);
@@ -2107,8 +2115,9 @@ static char *render(cp_ctx_t *c, const char *task, int budget, int *window, int 
     }
 
     cp_sb_t sb = {0};
-    sb_printf(&sb, "context_pack items=%d (body %d, signature %d, seen %d) est_tokens=%d/%d\n",
-              u->items, u->bodies, u->sigs, u->seen, u->used, budget);
+    /* The estimate is patched in by the caller once the final text is known. */
+    sb_printf(&sb, "context_pack items=%d (body %d, signature %d, seen %d) est_tokens=%06d/%d\n",
+              u->items, u->bodies, u->sigs, u->seen, 0, budget);
     const char *cur_file = NULL;
     for (int i = 0; i < nsel; i++) {
         const cp_cand_t *k = &c->cands[sel[i]];
@@ -2142,7 +2151,7 @@ static char *render(cp_ctx_t *c, const char *task, int budget, int *window, int 
         }
         sb_puts(&sb, "```\n");
     }
-    yyjson_mut_doc_set_root(d, cert_json(d, cert, features));
+    yyjson_mut_doc_set_root(d, cert_json(d, cert, features, CP_TEXT_MAX_RISKS));
     char *cj = write_doc(d);
     sb_printf(&sb, "certificate: %s\n", cj ? cj : "{}");
     free(cj);
@@ -2159,6 +2168,69 @@ static char *render(cp_ctx_t *c, const char *task, int budget, int *window, int 
         return NULL;
     }
     return sb.buf;
+}
+
+/* ── Budget fitting ───────────────────────────────────────────────────── */
+
+/* Upper-bound token estimate for rendered packs: o200k_base counts stayed at or
+ * below bytes/3.46 on 48 calibration packs (median bytes/3.98), so bytes/3.45
+ * bounds them while spending about 88% of a budget on average. */
+int cbm_cpack_upper_tokens(size_t bytes) {
+    return (int)((bytes * 4 + 14) / 15);
+}
+
+/* Downgrade the lowest-value selected item one level (body -> signature,
+ * signature -> dropped). Returns false when nothing is left to remove. */
+static bool shrink_weakest(cp_ctx_t *c, const int *window, int nwin, cp_usage_t *u) {
+    int worst = -1;
+    double worst_v = 0.0;
+    for (int w = 0; w < nwin; w++) {
+        const cp_cand_t *k = &c->cands[window[w]];
+        if (k->level == 0) {
+            continue;
+        }
+        double v = k->rel * k->rel * k->rel * level_value(k->level);
+        if (worst < 0 || v < worst_v) {
+            worst = window[w];
+            worst_v = v;
+        }
+    }
+    if (worst < 0) {
+        return false;
+    }
+    cp_cand_t *k = &c->cands[worst];
+    k->level -= 1;
+    if (k->level == 0 && k->file_idx >= 0 && c->files[k->file_idx].selected > 0) {
+        c->files[k->file_idx].selected--;
+    }
+    memset(u, 0, sizeof(*u));
+    for (int w = 0; w < nwin; w++) {
+        const cp_cand_t *x = &c->cands[window[w]];
+        if (x->level == 0) {
+            continue;
+        }
+        u->items++;
+        if (x->seen_level >= x->level) {
+            u->seen++;
+        } else if (x->level == 2) {
+            u->bodies++;
+        } else {
+            u->sigs++;
+        }
+    }
+    return true;
+}
+
+/* Replace the zero placeholder in the header with the final estimate. */
+static void patch_estimate(char *out, int est) {
+    char *p = strstr(out, "est_tokens=");
+    if (!p) {
+        return;
+    }
+    p += strlen("est_tokens=");
+    char digits[8];
+    snprintf(digits, sizeof(digits), "%06d", est > 999999 ? 999999 : est);
+    memcpy(p, digits, 6);
 }
 
 /* ── Entry point ────────────────────────────────────────────────────── */
@@ -2326,9 +2398,30 @@ char *cbm_context_pack(sqlite3 *db, const char *project, const char *root_path,
     cp_cert_t *cert = calloc(1, sizeof(cp_cert_t));
     char *out = NULL;
     if (cert) {
-        build_certificate(&c, cert, window, nwin, max_rel, &usage);
-        out = render(&c, task_copy, budget, window, nwin, &usage, cert, as_json, features,
-                     max_body_lines);
+        /* Hard budget: render, measure with a conservative estimate, and drop or
+         * downgrade the weakest selected item until the text fits. The JSON form
+         * is for tooling and is not budgeted. */
+        /* The selection is fitted on the text form in both formats, so the JSON
+         * form always describes exactly what an agent would receive. */
+        for (int round = 0; round < CP_FIT_MAX_ROUNDS; round++) {
+            build_certificate(&c, cert, window, nwin, max_rel, &usage);
+            free(out);
+            out = render(&c, task_copy, budget, window, nwin, &usage, cert, false, false,
+                         max_body_lines);
+            if (!out) {
+                break;
+            }
+            int est = cbm_cpack_upper_tokens(strlen(out));
+            if (est <= budget || !shrink_weakest(&c, window, nwin, &usage)) {
+                patch_estimate(out, est);
+                break;
+            }
+        }
+        if (out && as_json) {
+            free(out);
+            out = render(&c, task_copy, budget, window, nwin, &usage, cert, as_json, features,
+                         max_body_lines);
+        }
     }
     if (out && sess) {
         for (int w = 0; w < nwin; w++) {

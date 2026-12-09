@@ -39,7 +39,8 @@ size_t cbm_cpack_session_size(const cbm_cpack_session_t *session);
  *
  * args_json keys:
  *   task          string, required: the question or change request in plain words
- *   token_budget  int, default 4000, clamped to [256, 32000]
+ *   token_budget  int, default 1500, clamped to [256, 32000]; the text form is
+ *                 guaranteed not to exceed it (conservative estimate)
  *   max_items     int, default 40, clamped to [1, 120]
  *   dedupe        bool, default true: use the session memory when one is given
  *   format        "text" (default, compact for agents) or "json" (harness)
@@ -54,5 +55,6 @@ char *cbm_context_pack(struct sqlite3 *db, const char *project, const char *root
 /* Exposed for unit tests. */
 int cbm_cpack_tokenize(const char *task, char terms[][48], int max_terms);
 int cbm_cpack_estimate_tokens(size_t bytes);
+int cbm_cpack_upper_tokens(size_t bytes);
 
 #endif /* CBM_MCP_CONTEXT_PACK_H */

@@ -93,6 +93,7 @@ enum {
 #include "mcp/index_supervisor.h"
 #include "mcp/compact_out.h"
 #include "mcp/context_pack.h"
+#include "mcp/project_memory.h"
 #include "foundation/str_util.h"
 #include "foundation/workspace.h"
 #include "foundation/dump_verify.h"
@@ -536,6 +537,25 @@ typedef struct {
 } tool_def_t;
 
 static const tool_def_t TOOLS[] = {
+    {"project_brief",
+     "Stable project overview (build/test commands, languages, modules, entry points, "
+     "hotspots, index gaps). Identical until the index changes: load once per session.",
+     "{\"type\":\"object\",\"properties\":{\"project\":{\"type\":\"string\"},"
+     "\"format\":{\"type\":\"string\",\"enum\":[\"text\",\"json\"]}},"
+     "\"required\":[\"project\"]}"},
+    {"task_state",
+     "Persistent task memory: goal, decisions, open items, plus live changed files and their "
+     "symbols. get at the start of a fresh context; update after each decision.",
+     "{\"type\":\"object\",\"properties\":{\"project\":{\"type\":\"string\"},"
+     "\"mode\":{\"type\":\"string\",\"enum\":[\"get\",\"update\",\"clear\"]},"
+     "\"goal\":{\"type\":\"string\"},"
+     "\"add_decisions\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},"
+     "\"add_open\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},"
+     "\"close\":{\"type\":\"array\",\"items\":{\"type\":[\"string\",\"integer\"]},"
+     "\"description\":\"open item texts or 1-based numbers\"},"
+     "\"add_notes\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},"
+     "\"format\":{\"type\":\"string\",\"enum\":[\"text\",\"json\"]}},"
+     "\"required\":[\"project\"]}"},
     {"context_pack",
      "Context for a plain-words task in one call: ranked code within token_budget plus a "
      "certificate. likely_complete: answer from it; else read only its escalate ranges.",
@@ -936,6 +956,8 @@ typedef struct {
  * Clients that do not know the key ignore it, as MCP reserves `_meta`. */
 static const tool_annotation_def_t TOOL_ANNOTATIONS[] = {
     {"context_pack", true, false, false, false, false},
+    {"project_brief", true, false, true, false, false},
+    {"task_state", false, false, false, false, false},
     {"index_repository", false, false, true, false, false},
     {"search_graph", true, false, true, false, true},
     {"query_graph", true, false, true, false, false},
@@ -1016,17 +1038,18 @@ static bool mcp_tool_allowed(cbm_mcp_tool_profile_t profile, const char *name) {
         "search_graph",     "query_graph",      "trace_path",     "get_code_snippet",
         "get_file_outline", "get_graph_schema", "compare_graphs", "get_architecture",
         "search_code",      "list_projects",    "index_status",   "check_index_coverage",
-        "detect_changes",   "context_pack",
+        "detect_changes",   "context_pack",     "project_brief",
     };
     static const char *const scout_tools[] = {
         "search_graph",     "trace_path",    "get_code_snippet", "get_file_outline",
         "get_architecture", "list_projects", "index_status",     "check_index_coverage",
-        "context_pack",
+        "context_pack",     "project_brief",
     };
     /* Lean: the smallest surface that still answers with evidence. One call
      * for context, one to expand relationships, one for exact source. */
     static const char *const lean_tools[] = {
-        "context_pack", "trace_path", "get_code_snippet", "index_repository", "list_projects",
+        "context_pack",     "project_brief", "task_state", "trace_path",
+        "get_code_snippet", "index_repository", "list_projects",
     };
     if (!name) {
         return false;
@@ -1522,7 +1545,17 @@ static const char MCP_SERVER_INSTRUCTIONS[] =
     "refreshes automatically; sessions register their root and successful explicit "
     "index_repository targets. CLI calls do not add watches. check_index_coverage tells whether "
     "a cited file was fully indexed. "
+    "context_pack returns a task's code within a token budget plus a trust verdict; "
+    "project_brief and task_state keep a stable overview and task memory across contexts. "
     "Results are paginated.";
+
+static const char MCP_LEAN_SERVER_INSTRUCTIONS[] =
+    "lean tool profile: a code knowledge graph of the indexed repository, built for long "
+    "sessions. Start a session with project_brief (stable, cache-friendly) and task_state. For "
+    "each task call context_pack: the code it needs within a token budget and a verdict; read "
+    "only its escalate ranges when the verdict is not likely_complete. trace_path follows "
+    "callers and callees; get_code_snippet returns a symbol's exact source. Record decisions "
+    "and open items with task_state(mode=\"update\") instead of relying on compaction.";
 
 static const char MCP_ANALYSIS_SERVER_INSTRUCTIONS[] =
     "analysis tool profile (read-only): a code knowledge graph of the indexed repository for "
@@ -1588,6 +1621,8 @@ static char *cbm_mcp_initialize_response_for_profile(const char *params_json,
         instructions = MCP_ANALYSIS_SERVER_INSTRUCTIONS;
     } else if (profile == CBM_MCP_TOOL_PROFILE_SCOUT) {
         instructions = MCP_SCOUT_SERVER_INSTRUCTIONS;
+    } else if (profile == CBM_MCP_TOOL_PROFILE_LEAN) {
+        instructions = MCP_LEAN_SERVER_INSTRUCTIONS;
     }
     yyjson_mut_obj_add_str(doc, root, "instructions", instructions);
 
@@ -22153,6 +22188,59 @@ static char *handle_context_pack(cbm_mcp_server_t *srv, const char *args) {
     return result;
 }
 
+/* project_brief: stable, cache-friendly project overview (src/mcp/project_memory.c). */
+static char *handle_project_brief(cbm_mcp_server_t *srv, const char *args) {
+    char *project = get_project_arg(args);
+    cbm_store_t *store = resolve_store(srv, project);
+    REQUIRE_STORE(store, project);
+    char *not_indexed = verify_project_indexed(store, project);
+    if (not_indexed) {
+        free(project);
+        return not_indexed;
+    }
+    cbm_project_t proj = {0};
+    const char *root = NULL;
+    if (cbm_store_get_project(store, project, &proj) == CBM_STORE_OK) {
+        root = proj.root_path;
+    }
+    char generation[CBM_SZ_256] = "";
+    if (cbm_store_generation(store, generation, sizeof(generation)) != CBM_STORE_OK) {
+        generation[0] = '\0';
+    }
+    bool has_adr = project_has_adr(store, project, root);
+    char err[256] = "";
+    char *brief = cbm_project_brief(cbm_store_get_db(store), project, root, generation, has_adr,
+                                    args, err, sizeof(err));
+    char *result = cbm_mcp_text_result(brief ? brief : err, brief == NULL);
+    free(brief);
+    cbm_project_free_fields(&proj);
+    free(project);
+    return result;
+}
+
+/* task_state: persistent, mechanical task memory (src/mcp/project_memory.c). */
+static char *handle_task_state(cbm_mcp_server_t *srv, const char *args) {
+    char *project = get_project_arg(args);
+    cbm_store_t *store = resolve_store(srv, project);
+    REQUIRE_STORE(store, project);
+    cbm_project_t proj = {0};
+    const char *root = NULL;
+    if (cbm_store_get_project(store, project, &proj) == CBM_STORE_OK) {
+        root = proj.root_path;
+    }
+    const char *cache = cbm_resolve_cache_dir();
+    char dir[CBM_SZ_4K];
+    snprintf(dir, sizeof(dir), "%s/task_state", cache ? cache : ".");
+    char err[256] = "";
+    char *state = cbm_task_state(cbm_store_get_db(store), project, root, dir, args, err,
+                                 sizeof(err));
+    char *result = cbm_mcp_text_result(state ? state : err, state == NULL);
+    free(state);
+    cbm_project_free_fields(&proj);
+    free(project);
+    return result;
+}
+
 static char *handle_ingest_traces(cbm_mcp_server_t *srv, const char *args) {
     char *project = get_project_arg(args);
     bool mutation_held = false;
@@ -22424,6 +22512,12 @@ static char *dispatch_tool(cbm_mcp_server_t *srv, const char *tool_name, const c
     if (strcmp(tool_name, "context_pack") == 0) {
         return handle_context_pack(srv, args_json);
     }
+    if (strcmp(tool_name, "project_brief") == 0) {
+        return handle_project_brief(srv, args_json);
+    }
+    if (strcmp(tool_name, "task_state") == 0) {
+        return handle_task_state(srv, args_json);
+    }
     char msg[CBM_SZ_256];
     snprintf(msg, sizeof(msg), "unknown tool: %s", tool_name);
     return cbm_mcp_text_result(msg, true);
@@ -22437,7 +22531,7 @@ static bool mcp_tool_reads_in_batch(const char *tool_name) {
     static const char *const batched[] = {
         "query_graph",      "trace_path",           "trace_call_path",  "search_graph",
         "get_architecture", "get_graph_schema",     "get_code_snippet", "get_file_outline",
-        "compare_graphs",   "check_index_coverage", "context_pack",
+        "compare_graphs",   "check_index_coverage", "context_pack",     "project_brief",
     };
     for (size_t i = 0; tool_name && i < sizeof(batched) / sizeof(batched[0]); i++) {
         if (strcmp(tool_name, batched[i]) == 0) {

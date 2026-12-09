@@ -1435,8 +1435,8 @@ TEST(mcp_metadata_byte_budget) {
      * (256 for the pattern hints, 256 for the BM25-vs-name_pattern guidance).
      * Only detect_changes may exceed the 3200-byte per-tool ceiling,
      * with its own 4096-byte bound. */
-    /* +1 KiB for context_pack (certificate-guided budgeted context). */
-    ASSERT_LT((int)strlen(json), (22 * 1024) + 512);
+    /* +3 KiB for context_pack, project_brief and task_state (long-horizon context). */
+    ASSERT_LT((int)strlen(json), (24 * 1024) + 512);
 
     yyjson_doc *doc = yyjson_read(json, strlen(json), 0);
     ASSERT_NOT_NULL(doc);
@@ -1569,6 +1569,9 @@ TEST(mcp_tools_have_behavior_annotations) {
         /* Read-only; not idempotent because session delta memory changes
          * later responses ([seen] references). */
         {"context_pack", true, false, false, false},
+        {"project_brief", true, false, true, false},
+        /* Writes a task-memory sidecar (not the index), so not read-only. */
+        {"task_state", false, false, false, false},
     };
 
     char *json = cbm_mcp_tools_list();
@@ -1654,7 +1657,7 @@ TEST(mcp_tool_annotations_only_mutators_are_writable_issue2118) {
      * (removes the index), ingest_traces (accumulates observations and evicts
      * old runs). Everything else must be read-only. */
     static const char *const mutating[] = {"index_repository", "manage_adr", "delete_project",
-                                           "ingest_traces"};
+                                           "ingest_traces", "task_state"};
     /* Of those, only the ones that can remove/overwrite existing data. */
     static const char *const destructive[] = {"manage_adr", "delete_project", "ingest_traces"};
     const size_t n_mut = sizeof(mutating) / sizeof(mutating[0]);
@@ -2349,7 +2352,7 @@ TEST(server_handle_analysis_profile_filters_and_rejects_mutators) {
         "search_graph",     "query_graph",      "trace_path",     "get_code_snippet",
         "get_file_outline", "get_graph_schema", "compare_graphs", "get_architecture",
         "search_code",      "list_projects",    "index_status",   "check_index_coverage",
-        "detect_changes",   "context_pack",
+        "detect_changes",   "context_pack",     "project_brief",
     };
     ASSERT_EQ(mcp_response_tool_count(resp), sizeof(analysis_tools) / sizeof(analysis_tools[0]));
     for (size_t i = 0U; i < sizeof(analysis_tools) / sizeof(analysis_tools[0]); i++) {
@@ -2369,14 +2372,37 @@ TEST(server_handle_analysis_profile_filters_and_rejects_mutators) {
     PASS();
 }
 
+TEST(server_tools_list_is_stable_for_prompt_caching) {
+    /* The catalogue sits at the start of every agent prompt: it must be
+     * byte-identical across calls, and the server must not announce changes. */
+    cbm_mcp_server_t *srv = cbm_mcp_server_new(NULL);
+    ASSERT_NOT_NULL(srv);
+    char *init = cbm_mcp_server_handle(
+        srv, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
+    ASSERT_NOT_NULL(init);
+    ASSERT_NOT_NULL(strstr(init, "\"listChanged\":false"));
+    free(init);
+    char *a = cbm_mcp_server_handle(srv, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
+    char *b = cbm_mcp_server_handle(srv, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
+    ASSERT_NOT_NULL(a);
+    ASSERT_NOT_NULL(b);
+    ASSERT_STR_EQ(a, b);
+    free(a);
+    free(b);
+    cbm_mcp_server_free(srv);
+    PASS();
+}
+
 TEST(server_handle_lean_profile_exposes_minimal_surface) {
     cbm_mcp_server_t *srv = cbm_mcp_server_new(NULL);
     ASSERT_NOT_NULL(srv);
     cbm_mcp_server_set_tool_profile(srv, CBM_MCP_TOOL_PROFILE_LEAN);
     char *resp = cbm_mcp_server_handle(srv, "{\"jsonrpc\":\"2.0\",\"id\":230,\"method\":\"tools/list\"}");
     ASSERT_NOT_NULL(resp);
-    ASSERT_EQ(mcp_response_tool_count(resp), 5U);
+    ASSERT_EQ(mcp_response_tool_count(resp), 7U);
     ASSERT_TRUE(mcp_response_has_exact_tool(resp, "context_pack"));
+    ASSERT_TRUE(mcp_response_has_exact_tool(resp, "project_brief"));
+    ASSERT_TRUE(mcp_response_has_exact_tool(resp, "task_state"));
     ASSERT_TRUE(mcp_response_has_exact_tool(resp, "trace_path"));
     ASSERT_TRUE(mcp_response_has_exact_tool(resp, "get_code_snippet"));
     ASSERT_FALSE(mcp_response_has_exact_tool(resp, "search_graph"));
@@ -2412,8 +2438,9 @@ TEST(server_handle_scout_profile_exposes_only_the_fast_tier) {
 
     resp = cbm_mcp_server_handle(srv, "{\"jsonrpc\":\"2.0\",\"id\":223,\"method\":\"tools/list\"}");
     ASSERT_NOT_NULL(resp);
-    ASSERT_EQ(mcp_response_tool_count(resp), 9U);
+    ASSERT_EQ(mcp_response_tool_count(resp), 10U);
     ASSERT_TRUE(mcp_response_has_exact_tool(resp, "context_pack"));
+    ASSERT_TRUE(mcp_response_has_exact_tool(resp, "project_brief"));
     ASSERT_TRUE(mcp_response_has_exact_tool(resp, "search_graph"));
     ASSERT_TRUE(mcp_response_has_exact_tool(resp, "trace_path"));
     ASSERT_TRUE(mcp_response_has_exact_tool(resp, "get_code_snippet"));
@@ -29139,6 +29166,7 @@ SUITE(mcp) {
     RUN_TEST(server_handle_analysis_profile_filters_and_rejects_mutators);
     RUN_TEST(server_handle_scout_profile_exposes_only_the_fast_tier);
     RUN_TEST(server_handle_lean_profile_exposes_minimal_surface);
+    RUN_TEST(server_tools_list_is_stable_for_prompt_caching);
     RUN_TEST(analysis_profile_arguments_fail_closed_and_disable_http);
     RUN_TEST(hook_windows_path_containment_is_case_insensitive_and_segment_safe);
     RUN_TEST(server_handle_prompts_list_workflows);

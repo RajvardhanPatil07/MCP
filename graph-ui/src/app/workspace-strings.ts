@@ -1,12 +1,13 @@
 import { experimentalAgentsEnabled } from './feature-flags';
 
-export type Workspace = 'explore' | 'galaxy' | 'architecture' | 'adr' | 'agents' | 'coverage' | 'system';
+export type Workspace = 'explore' | 'context' | 'galaxy' | 'architecture' | 'adr' | 'agents' | 'coverage' | 'system';
 export type Guidance = 'brief' | 'explained';
 
 export const workspaceStrings = {
     navigation: 'Workspace',
     workspaces: [
         { id: 'explore' as const, label: 'Explore' },
+        { id: 'context' as const, label: 'Context' },
         { id: 'galaxy' as const, label: 'Galaxy' },
         { id: 'architecture' as const, label: 'Architecture' },
         { id: 'adr' as const, label: 'ADR' },
@@ -38,6 +39,7 @@ export const workspaceStrings = {
     welcomeDescription: 'Explore the source and understand its architecture.',
     descriptions: {
         explore: 'Read source with graph context.',
+        context: 'Build budgeted, trust-rated context for an agent task.',
         galaxy: 'Explore the whole graph and its coverage shadow.',
         architecture: 'See modules, dependencies, and entry points.',
         adr: 'Read and edit the project’s architecture decisions.',

@@ -121,6 +121,8 @@ import AtlasChrome, { CLOSE_COMMAND_SEARCH_EVENT, OPEN_COMMAND_SEARCH_EVENT } fr
 import { AtlasTreeIndexDetails } from './app/AtlasTree';
 import ArchitecturePanel from './architecture/ArchitecturePanel';
 import AdrWorkspace from './adr/AdrWorkspace';
+import ContextWorkspace from './context/ContextWorkspace';
+import { rpcContextSource } from './context/context-source';
 import SelectionContextPanel, { type SelectionScope } from './why/SelectionContext';
 import FileImpactSummary from './impact/FileImpactSummary';
 import SourceEvidenceDrawer, { fileQualifiedName, type SourceEvidenceTarget } from './architecture/SourceEvidenceDrawer';
@@ -4872,6 +4874,10 @@ function ProjectWindowView({ projectWindow }: { projectWindow: ProjectWindow<Win
                     graph={evidenceGraph} onToggle={() => setLiveAgentsOn((value) => !value)}
                     onOpenNode={(node) => { setWorkspace('explore'); openGalaxyNode(node); }} />
                 </div>}
+                <div className="atlas-adr-host" hidden={workspace !== 'context'}>
+                    <ContextWorkspace project={project} active={workspace === 'context'} source={rpcContextSource}
+                        onNavigate={(file, line) => { changeWorkspace('explore'); navigateEvidence(file, line); }} />
+                </div>
                 <div className="atlas-adr-host" hidden={workspace !== 'adr'}>
                     <AdrWorkspace key={project} project={project} source={projectsSource} active={workspace === 'adr'} />
                 </div>

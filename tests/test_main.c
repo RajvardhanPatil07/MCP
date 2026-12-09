@@ -1621,6 +1621,7 @@ extern void suite_store_pragmas(void);
 extern void suite_store_checkpoint(void);
 extern void suite_traces(void);
 extern void suite_context_pack(void);
+extern void suite_project_memory(void);
 extern void suite_configlink(void);
 extern void suite_doclinks(void);
 extern void suite_doc_mentions(void);
@@ -2523,6 +2524,7 @@ int main(int argc, char **argv) {
 
     /* Certificate-guided context packs */
     RUN_SELECTED_SUITE(context_pack);
+    RUN_SELECTED_SUITE(project_memory);
 
     /* Config link */
     RUN_SELECTED_SUITE(configlink);

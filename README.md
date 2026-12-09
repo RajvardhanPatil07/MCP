@@ -932,6 +932,25 @@ codebase-memory-mcp cli list_projects --format json --detail stats | jq '.projec
 
 Tools requiring arguments accept JSON piped on stdin. Tools with only optional arguments, such as `list_projects`, accept flags, `--args-file`, or redirected JSON files without waiting on an inherited pipe. Inline JSON remains accepted for backward compatibility but is deprecated in favor of flags, `--args-file`, or stdin.
 
+## Long-horizon context: context_pack, project_brief, task_state, cost-audit
+
+For long agent sessions the bill is set by what stays in the context and whether the prompt
+cache keeps hitting, not only by how many tokens one tool call returns. Four features target
+that directly:
+
+| Feature | What it does |
+|---------|--------------|
+| `context_pack(task, token_budget)` | One call returns the code a plain-words task needs, ranked and sized to the budget (default 1,500 tokens; the text never exceeds it), plus a certificate: a verdict (`likely_complete`, `partial`, `unreliable`), the reasons, and the exact line ranges to read before trusting the pack. Repeats within a session come back as short `[seen]` references. Identical requests give byte-identical output, so repeated packs share a cached prompt prefix. |
+| `project_brief` | A stable overview (build and test commands, languages, module map, entry points, hotspots, index gaps), byte-identical until the index changes, for the cached start of a session. |
+| `task_state` | Persistent task memory: goal, decisions, open and done items, notes, plus the live changed files and their indexed symbols. A fresh context restores the task in one call instead of an LLM-written summary. |
+| `codebase-memory-mcp cost-audit` | Reads agent transcripts (Claude Code JSONL; only usage counters) and reports where the bill goes, how much context was re-sent after cache misses and why, and what it would have cost with cache hits. |
+
+`--tool-profile=lean` exposes only `context_pack`, `project_brief`, `task_state`,
+`trace_path`, `get_code_snippet`, `index_repository` and `list_projects` (1,666 tokens of tool
+catalogue per turn instead of 5,250 for the full set). CBM Lens has a **Context** workspace
+that builds packs, shows the verdict, budget use, the code and the ranges to read, and displays
+the project brief and the task state.
+
 ## MCP Tools
 
 ### Indexing
