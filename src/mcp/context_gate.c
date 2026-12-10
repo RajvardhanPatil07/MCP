@@ -1351,6 +1351,11 @@ int cbm_gate_view(const char *dir, const cbm_gate_req_t *req_in, cbm_gate_res_t 
     }
     int file_tokens = lines_tokens(&L, 1, L.count);
     bool ranged = req->limit > 0 || req->offset > 1;
+    /* A range from line 1 that covers the whole file is a whole-file read
+     * (agents often read a file as sed -n '1,400p'). */
+    if (ranged && req->offset <= 1 && req->limit >= L.count) {
+        ranged = false;
+    }
     res->tokens_in = file_tokens;
     res->tokens_out = file_tokens;
     res->mode = CBM_GATE_FULL;
@@ -1859,8 +1864,92 @@ static const char *sed_range_target(const char *cmd, char *out, size_t n, int *o
     return out;
 }
 
-/* Rewrite a plain file-reading shell command into a gate view. Heap string or NULL. */
+static char *shell_rewrite_one(const char *cmd, const char *self, const char *session);
+
+/* Rewrite a shell command whose top-level segments (split on && and ; outside quotes)
+ * include plain file reads: each read segment becomes a gate view, every other segment
+ * stays byte-identical. Heap string or NULL when nothing is rewritten. */
 static char *shell_rewrite(const char *cmd, const char *self, const char *session) {
+    if (!cmd || !self || strchr(cmd, '\n') || strstr(cmd, "<<")) {
+        return NULL;
+    }
+    sbuf_t out = {0};
+    bool changed = false;
+    const char *seg = cmd;
+    const char *p = cmd;
+    char q = 0;
+    for (;; p++) {
+        char c = *p;
+        bool end = c == '\0';
+        int sep = 0;
+        if (!end && q) {
+            if (c == q) {
+                q = 0;
+            } else if (c == '\\' && q == '"' && p[1]) {
+                p++;
+            }
+            continue;
+        }
+        if (!end && (c == '\'' || c == '"')) {
+            q = c;
+            continue;
+        }
+        if (!end && c == '\\' && p[1]) {
+            p++;
+            continue;
+        }
+        if (!end && c == '&' && p[1] == '&') {
+            sep = 2;
+        } else if (!end && c == ';') {
+            sep = 1;
+        }
+        if (!end && !sep) {
+            continue;
+        }
+        /* segment [seg, p) without surrounding spaces */
+        const char *a = seg;
+        const char *b = p;
+        while (a < b && *a == ' ') {
+            a++;
+        }
+        while (b > a && b[-1] == ' ') {
+            b--;
+        }
+        size_t lead = (size_t)(a - seg);
+        size_t trail = (size_t)(p - b);
+        char piece[4096];
+        size_t len = (size_t)(b - a);
+        char *r = NULL;
+        if (len > 0 && len < sizeof(piece)) {
+            memcpy(piece, a, len);
+            piece[len] = '\0';
+            r = shell_rewrite_one(piece, self, session);
+        }
+        sb_add(&out, seg, lead);
+        if (r) {
+            sb_str(&out, r);
+            free(r);
+            changed = true;
+        } else {
+            sb_add(&out, a, len);
+        }
+        sb_add(&out, b, trail);
+        if (end) {
+            break;
+        }
+        sb_add(&out, p, (size_t)sep);
+        p += sep - 1;
+        seg = p + 1;
+    }
+    if (q || !changed || out.oom) {
+        free(out.buf);
+        return NULL;
+    }
+    return out.buf;
+}
+
+/* Rewrite one plain file-reading command into a gate view. Heap string or NULL. */
+static char *shell_rewrite_one(const char *cmd, const char *self, const char *session) {
     char target[1024];
     int offset = 0;
     int limit = 0;
