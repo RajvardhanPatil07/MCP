@@ -132,6 +132,8 @@ typedef enum {
     CBM_MCP_TOOL_PROFILE_SCOUT = 2,
     /* Minimal surface: context_pack + trace_path + get_code_snippet (+ indexing). */
     CBM_MCP_TOOL_PROFILE_LEAN = 3,
+    /* Single-task surface: context_pack first, no session-memory ritual. */
+    CBM_MCP_TOOL_PROFILE_FOCUS = 4,
 } cbm_mcp_tool_profile_t;
 
 /* Parse the process-level tool-profile flag. Explicit malformed or unknown

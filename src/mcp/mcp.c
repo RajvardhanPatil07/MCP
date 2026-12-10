@@ -1047,6 +1047,10 @@ static bool mcp_tool_allowed(cbm_mcp_tool_profile_t profile, const char *name) {
     };
     /* Lean: the smallest surface that still answers with evidence. One call
      * for context, one to expand relationships, one for exact source. */
+    /* Focus: one task, one context call; no session-memory tools to tempt extra steps. */
+    static const char *const focus_tools[] = {
+        "context_pack", "trace_path", "get_code_snippet", "index_repository", "list_projects",
+    };
     static const char *const lean_tools[] = {
         "context_pack",     "project_brief", "task_state", "trace_path",
         "get_code_snippet", "index_repository", "list_projects",
@@ -1068,6 +1072,9 @@ static bool mcp_tool_allowed(cbm_mcp_tool_profile_t profile, const char *name) {
     } else if (profile == CBM_MCP_TOOL_PROFILE_LEAN) {
         allowed = lean_tools;
         allowed_count = sizeof(lean_tools) / sizeof(lean_tools[0]);
+    } else if (profile == CBM_MCP_TOOL_PROFILE_FOCUS) {
+        allowed = focus_tools;
+        allowed_count = sizeof(focus_tools) / sizeof(focus_tools[0]);
     }
     for (size_t i = 0U; i < allowed_count; i++) {
         if (strcmp(name, allowed[i]) == 0) {
@@ -1080,6 +1087,9 @@ static bool mcp_tool_allowed(cbm_mcp_tool_profile_t profile, const char *name) {
 static const char *mcp_tool_profile_name(cbm_mcp_tool_profile_t profile) {
     if (profile == CBM_MCP_TOOL_PROFILE_LEAN) {
         return "lean";
+    }
+    if (profile == CBM_MCP_TOOL_PROFILE_FOCUS) {
+        return "focus";
     }
     return profile == CBM_MCP_TOOL_PROFILE_SCOUT ? "scout" : "analysis";
 }
@@ -1107,6 +1117,10 @@ int cbm_mcp_parse_tool_profile_args(int argc, const char *const argv[const],
             *profile_out = CBM_MCP_TOOL_PROFILE_LEAN;
             continue;
         }
+        if (strcmp(arg, "--tool-profile=focus") == 0) {
+            *profile_out = CBM_MCP_TOOL_PROFILE_FOCUS;
+            continue;
+        }
         if (strcmp(arg, "--tool-profile") == 0) {
             if (i + 1 >= argc || !argv[i + 1]) {
                 return -1;
@@ -1117,6 +1131,8 @@ int cbm_mcp_parse_tool_profile_args(int argc, const char *const argv[const],
                 *profile_out = CBM_MCP_TOOL_PROFILE_SCOUT;
             } else if (strcmp(argv[i + 1], "lean") == 0) {
                 *profile_out = CBM_MCP_TOOL_PROFILE_LEAN;
+            } else if (strcmp(argv[i + 1], "focus") == 0) {
+                *profile_out = CBM_MCP_TOOL_PROFILE_FOCUS;
             } else {
                 return -1;
             }
@@ -1557,6 +1573,14 @@ static const char MCP_LEAN_SERVER_INSTRUCTIONS[] =
     "callers and callees; get_code_snippet returns a symbol's exact source. Record decisions "
     "and open items with task_state(mode=\"update\") instead of relying on compaction.";
 
+static const char MCP_FOCUS_SERVER_INSTRUCTIONS[] =
+    "focus tool profile: a code knowledge graph of the indexed repository. For a coding task, "
+    "call context_pack once with the task in plain words: it returns the code the task needs "
+    "within a token budget and a verdict. If the verdict is likely_complete, edit from it "
+    "directly; otherwise read only its escalate ranges. trace_path follows callers and callees "
+    "and get_code_snippet returns exact source when one more symbol is needed. Avoid "
+    "re-reading code the pack already showed.";
+
 static const char MCP_ANALYSIS_SERVER_INSTRUCTIONS[] =
     "analysis tool profile (read-only): a code knowledge graph of the indexed repository for "
     "structural questions: where a symbol is defined, who calls a function, what it calls, call "
@@ -1623,6 +1647,8 @@ static char *cbm_mcp_initialize_response_for_profile(const char *params_json,
         instructions = MCP_SCOUT_SERVER_INSTRUCTIONS;
     } else if (profile == CBM_MCP_TOOL_PROFILE_LEAN) {
         instructions = MCP_LEAN_SERVER_INSTRUCTIONS;
+    } else if (profile == CBM_MCP_TOOL_PROFILE_FOCUS) {
+        instructions = MCP_FOCUS_SERVER_INSTRUCTIONS;
     }
     yyjson_mut_obj_add_str(doc, root, "instructions", instructions);
 

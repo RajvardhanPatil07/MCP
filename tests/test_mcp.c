@@ -2372,6 +2372,28 @@ TEST(server_handle_analysis_profile_filters_and_rejects_mutators) {
     PASS();
 }
 
+TEST(server_handle_focus_profile_has_no_session_ritual) {
+    cbm_mcp_server_t *srv = cbm_mcp_server_new(NULL);
+    ASSERT_NOT_NULL(srv);
+    cbm_mcp_server_set_tool_profile(srv, CBM_MCP_TOOL_PROFILE_FOCUS);
+    char *init = cbm_mcp_server_handle(
+        srv, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
+    ASSERT_NOT_NULL(init);
+    ASSERT_NOT_NULL(strstr(init, "focus tool profile"));
+    ASSERT_NULL(strstr(init, "project_brief"));
+    ASSERT_NULL(strstr(init, "task_state"));
+    free(init);
+    char *resp = cbm_mcp_server_handle(srv, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
+    ASSERT_NOT_NULL(resp);
+    ASSERT_EQ(mcp_response_tool_count(resp), 5U);
+    ASSERT_TRUE(mcp_response_has_exact_tool(resp, "context_pack"));
+    ASSERT_FALSE(mcp_response_has_exact_tool(resp, "project_brief"));
+    ASSERT_FALSE(mcp_response_has_exact_tool(resp, "task_state"));
+    free(resp);
+    cbm_mcp_server_free(srv);
+    PASS();
+}
+
 TEST(server_tools_list_is_stable_for_prompt_caching) {
     /* The catalogue sits at the start of every agent prompt: it must be
      * byte-identical across calls, and the server must not announce changes. */
@@ -29167,6 +29189,7 @@ SUITE(mcp) {
     RUN_TEST(server_handle_scout_profile_exposes_only_the_fast_tier);
     RUN_TEST(server_handle_lean_profile_exposes_minimal_surface);
     RUN_TEST(server_tools_list_is_stable_for_prompt_caching);
+    RUN_TEST(server_handle_focus_profile_has_no_session_ritual);
     RUN_TEST(analysis_profile_arguments_fail_closed_and_disable_http);
     RUN_TEST(hook_windows_path_containment_is_case_insensitive_and_segment_safe);
     RUN_TEST(server_handle_prompts_list_workflows);
