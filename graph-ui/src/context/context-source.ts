@@ -1,12 +1,16 @@
 import { callToolText } from '../provider/rpc-transport';
 import { estimatedTokens, parsePack, parseTaskState } from './context-model';
 import type { PackResult, TaskState } from './context-model';
+import { parseOverview, parsePreview, parseSession } from './gate-model';
+import type { GateSource } from './GateView';
 
 /** What the Context workspace needs from the server. Tests pass a fake. */
 export interface ContextSource {
     pack(project: string, task: string, budget: number): Promise<PackResult>;
     brief(project: string): Promise<string>;
     taskState(project: string): Promise<TaskState>;
+    /** The context gate ledger and preview (gate_stats). Absent in older servers. */
+    gate?: GateSource;
 }
 
 /**
@@ -29,5 +33,16 @@ export const rpcContextSource: ContextSource = {
     },
     async taskState(project) {
         return parseTaskState(await callToolText('task_state', { project, mode: 'get', format: 'json' }));
+    },
+    gate: {
+        async overview() {
+            return parseOverview(await callToolText('gate_stats', {}));
+        },
+        async session(id) {
+            return parseSession(await callToolText('gate_stats', { session: id }));
+        },
+        async preview(project, path, task) {
+            return parsePreview(await callToolText('gate_stats', { project, preview_path: path, ...(task ? { task } : {}) }));
+        },
     },
 };

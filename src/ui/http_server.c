@@ -2984,7 +2984,7 @@ static const char *const UI_RPC_READ_TOOLS[] = {
     "list_projects", "get_code_snippet", "get_graph_schema",     "search_graph",
     "search_code",   "trace_path",       "trace_call_path",      "get_architecture",
     "query_graph",   "detect_changes",   "check_index_coverage", "index_status",
-    "context_pack",  "project_brief",
+    "context_pack",  "project_brief",    "gate_stats",
 };
 
 static bool rpc_tool_is_read_only(const char *name) {

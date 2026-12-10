@@ -1435,8 +1435,9 @@ TEST(mcp_metadata_byte_budget) {
      * (256 for the pattern hints, 256 for the BM25-vs-name_pattern guidance).
      * Only detect_changes may exceed the 3200-byte per-tool ceiling,
      * with its own 4096-byte bound. */
-    /* +3 KiB for context_pack, project_brief and task_state (long-horizon context). */
-    ASSERT_LT((int)strlen(json), (24 * 1024) + 512);
+    /* +3 KiB for context_pack, project_brief and task_state (long-horizon context),
+     * +1 KiB for gate_read and gate_stats (context gate). */
+    ASSERT_LT((int)strlen(json), (25 * 1024) + 512);
 
     yyjson_doc *doc = yyjson_read(json, strlen(json), 0);
     ASSERT_NOT_NULL(doc);
@@ -1572,6 +1573,11 @@ TEST(mcp_tools_have_behavior_annotations) {
         {"project_brief", true, false, true, false},
         /* Writes a task-memory sidecar (not the index), so not read-only. */
         {"task_state", false, false, false, false},
+        /* Records the read in the gate ledger, and the same read can return a
+         * different view later (unchanged, diff), so neither read-only nor idempotent. */
+        {"gate_read", false, false, false, false},
+        /* Ledger and dry-run preview only; results change as agents read. */
+        {"gate_stats", true, false, false, false},
     };
 
     char *json = cbm_mcp_tools_list();
@@ -1657,7 +1663,7 @@ TEST(mcp_tool_annotations_only_mutators_are_writable_issue2118) {
      * (removes the index), ingest_traces (accumulates observations and evicts
      * old runs). Everything else must be read-only. */
     static const char *const mutating[] = {"index_repository", "manage_adr", "delete_project",
-                                           "ingest_traces", "task_state"};
+                                           "ingest_traces", "task_state", "gate_read"};
     /* Of those, only the ones that can remove/overwrite existing data. */
     static const char *const destructive[] = {"manage_adr", "delete_project", "ingest_traces"};
     const size_t n_mut = sizeof(mutating) / sizeof(mutating[0]);

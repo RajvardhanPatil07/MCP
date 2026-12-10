@@ -815,6 +815,7 @@ TEST_CYPHER_SRCS = \
 TEST_MCP_SRCS = \
     tests/test_mcp.c \
     tests/test_context_pack.c \
+    tests/test_context_gate.c \
     tests/test_project_memory.c \
     tests/test_test_impact.c \
     tests/test_test_impact_profiles.c \

@@ -93,6 +93,7 @@ enum {
 #include "mcp/index_supervisor.h"
 #include "mcp/compact_out.h"
 #include "mcp/context_pack.h"
+#include "mcp/context_gate.h"
 #include "mcp/project_memory.h"
 #include "foundation/str_util.h"
 #include "foundation/workspace.h"
@@ -537,6 +538,23 @@ typedef struct {
 } tool_def_t;
 
 static const tool_def_t TOOLS[] = {
+    {"gate_read",
+     "Read a project file through the context gate: the first read of a large file returns "
+     "imports, top-level code and the bodies that match the task, later reads return "
+     "'unchanged' or only the changes. Reading again returns the whole file. For agents "
+     "without read hooks.",
+     "{\"type\":\"object\",\"properties\":{\"project\":{\"type\":\"string\"},"
+     "\"path\":{\"type\":\"string\",\"description\":\"path relative to the project "
+     "root\"},\"task\":{\"type\":\"string\",\"description\":\"what you are working "
+     "on, in plain words\"},\"session\":{\"type\":\"string\"},"
+     "\"offset\":{\"type\":\"integer\"},\"limit\":{\"type\":\"integer\"}},"
+     "\"required\":[\"project\",\"path\"]}"},
+    {"gate_stats",
+     "Context gate ledger: tokens saved per agent session and per read, or a dry-run preview "
+     "of what an agent would receive for one file (preview_path). Read-only.",
+     "{\"type\":\"object\",\"properties\":{\"session\":{\"type\":\"string\"},"
+     "\"project\":{\"type\":\"string\"},\"preview_path\":{\"type\":\"string\"},"
+     "\"task\":{\"type\":\"string\"}}}"},
     {"project_brief",
      "Stable project overview (build/test commands, languages, modules, entry points, "
      "hotspots, index gaps). Identical until the index changes: load once per session.",
@@ -956,6 +974,8 @@ typedef struct {
  * Clients that do not know the key ignore it, as MCP reserves `_meta`. */
 static const tool_annotation_def_t TOOL_ANNOTATIONS[] = {
     {"context_pack", true, false, false, false, false},
+    {"gate_read", false, false, false, false, false},
+    {"gate_stats", true, false, false, false, false},
     {"project_brief", true, false, true, false, false},
     {"task_state", false, false, false, false, false},
     {"index_repository", false, false, true, false, false},
@@ -22214,6 +22234,163 @@ static char *handle_context_pack(cbm_mcp_server_t *srv, const char *args) {
     return result;
 }
 
+/* Resolve a project-relative path under the project root; refuses absolute paths
+ * outside the root and any '..' component. */
+static bool gate_resolve_project_path(const char *root, const char *rel, char *out,
+                                      size_t out_size) {
+    if (!root || !root[0] || !rel || !rel[0]) {
+        return false;
+    }
+    size_t rl = strlen(root);
+    if (rel[0] == '/') {
+        if (strncmp(rel, root, rl) != 0 || (rel[rl] != '/' && rel[rl] != '\0')) {
+            return false;
+        }
+        rel += rl;
+        while (*rel == '/') {
+            rel++;
+        }
+    }
+    for (const char *p = rel; *p; p++) {
+        if (p[0] == '.' && p[1] == '.' && (p == rel || p[-1] == '/') &&
+            (p[2] == '/' || p[2] == '\0')) {
+            return false;
+        }
+    }
+    int n = snprintf(out, out_size, "%s/%s", root, rel);
+    return n > 0 && (size_t)n < out_size;
+}
+
+static char *gate_read_file(const char *path, size_t *len) {
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return NULL;
+    }
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    if (size < 0 || size > 8L * 1024L * 1024L) {
+        fclose(f);
+        return NULL;
+    }
+    rewind(f);
+    char *buf = malloc((size_t)size + 1);
+    if (!buf) {
+        fclose(f);
+        return NULL;
+    }
+    *len = fread(buf, 1, (size_t)size, f);
+    buf[*len] = '\0';
+    fclose(f);
+    return buf;
+}
+
+/* gate_read / gate_stats preview: one file through the context gate (context_gate.c). */
+static char *gate_view_tool(cbm_mcp_server_t *srv, const char *args, bool dry_run) {
+    yyjson_doc *doc = yyjson_read(args ? args : "{}", args ? strlen(args) : 2, 0);
+    yyjson_val *root_v = doc ? yyjson_doc_get_root(doc) : NULL;
+    const char *rel = yyjson_get_str(yyjson_obj_get(root_v, dry_run ? "preview_path" : "path"));
+    const char *task = yyjson_get_str(yyjson_obj_get(root_v, "task"));
+    const char *session = yyjson_get_str(yyjson_obj_get(root_v, "session"));
+    int offset = (int)yyjson_get_int(yyjson_obj_get(root_v, "offset"));
+    int limit = (int)yyjson_get_int(yyjson_obj_get(root_v, "limit"));
+    char *project = get_project_arg(args);
+    char *result = NULL;
+    cbm_store_t *store = project ? resolve_store(srv, project) : NULL;
+    cbm_project_t proj = {0};
+    char path[CBM_SZ_4K];
+    if (!store || cbm_store_get_project(store, project, &proj) != CBM_STORE_OK) {
+        result = cbm_mcp_text_result("project not found: call list_projects, then pass its "
+                                     "name as project",
+                                     true);
+    } else if (!gate_resolve_project_path(proj.root_path, rel, path, sizeof(path))) {
+        result = cbm_mcp_text_result("path must be inside the project root", true);
+    } else {
+        size_t len = 0;
+        char *content = gate_read_file(path, &len);
+        char dir[CBM_SZ_4K];
+        char sess[CBM_SZ_256];
+        snprintf(sess, sizeof(sess), "%s", session && session[0] ? session : "mcp");
+        if (!content) {
+            result = cbm_mcp_text_result("file not readable", true);
+        } else if (!cbm_gate_session_dir(sess, dir, sizeof(dir), !dry_run)) {
+            result = cbm_mcp_text_result("gate ledger directory unavailable", true);
+        } else {
+            cbm_gate_req_t req = {.path = path,
+                                  .content = content,
+                                  .len = len,
+                                  .offset = offset,
+                                  .limit = limit,
+                                  .extra_terms = task,
+                                  .dry_run = dry_run};
+            cbm_gate_res_t res;
+            if (cbm_gate_view(dir, &req, &res) != 0) {
+                result = cbm_mcp_text_result("gate failed", true);
+            } else if (dry_run) {
+                yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
+                yyjson_mut_val *o = yyjson_mut_obj(d);
+                yyjson_mut_doc_set_root(d, o);
+                yyjson_mut_obj_add_strcpy(d, o, "path", rel);
+                yyjson_mut_obj_add_str(d, o, "mode", cbm_gate_mode_name(res.mode));
+                yyjson_mut_obj_add_int(d, o, "tokens_in", res.tokens_in);
+                yyjson_mut_obj_add_int(d, o, "tokens_out", res.tokens_out);
+                yyjson_mut_obj_add_int(d, o, "defs_total", res.defs_total);
+                yyjson_mut_obj_add_int(d, o, "defs_full", res.defs_full);
+                yyjson_mut_obj_add_strcpy(d, o, "reason", res.reason);
+                if (res.text) {
+                    yyjson_mut_obj_add_strcpy(d, o, "text", res.text);
+                }
+                char *json = yyjson_mut_write(d, 0, NULL);
+                yyjson_mut_doc_free(d);
+                result = cbm_mcp_text_result(json ? json : "{}", json == NULL);
+                free(json);
+            } else if (res.text) {
+                result = cbm_mcp_text_result(res.text, false);
+            } else {
+                result = cbm_mcp_text_result(content, false);
+            }
+            cbm_gate_res_free(&res);
+        }
+        free(content);
+    }
+    cbm_project_free_fields(&proj);
+    free(project);
+    if (doc) {
+        yyjson_doc_free(doc);
+    }
+    return result;
+}
+
+static char *handle_gate_read(cbm_mcp_server_t *srv, const char *args) {
+    return gate_view_tool(srv, args, false);
+}
+
+static char *handle_gate_stats(cbm_mcp_server_t *srv, const char *args) {
+    yyjson_doc *doc = yyjson_read(args ? args : "{}", args ? strlen(args) : 2, 0);
+    yyjson_val *root_v = doc ? yyjson_doc_get_root(doc) : NULL;
+    const char *preview = yyjson_get_str(yyjson_obj_get(root_v, "preview_path"));
+    const char *session = yyjson_get_str(yyjson_obj_get(root_v, "session"));
+    char *result;
+    if (preview && preview[0]) {
+        result = gate_view_tool(srv, args, true);
+    } else {
+        char *json = NULL;
+        if (session && session[0]) {
+            char dir[CBM_SZ_4K];
+            if (cbm_gate_session_dir(session, dir, sizeof(dir), false)) {
+                json = cbm_gate_session_json(dir, 200);
+            }
+        } else {
+            json = cbm_gate_sessions_json(50);
+        }
+        result = cbm_mcp_text_result(json ? json : "{\"sessions\":[]}", false);
+        free(json);
+    }
+    if (doc) {
+        yyjson_doc_free(doc);
+    }
+    return result;
+}
+
 /* project_brief: stable, cache-friendly project overview (src/mcp/project_memory.c). */
 static char *handle_project_brief(cbm_mcp_server_t *srv, const char *args) {
     char *project = get_project_arg(args);
@@ -22540,6 +22717,12 @@ static char *dispatch_tool(cbm_mcp_server_t *srv, const char *tool_name, const c
     }
     if (strcmp(tool_name, "project_brief") == 0) {
         return handle_project_brief(srv, args_json);
+    }
+    if (strcmp(tool_name, "gate_read") == 0) {
+        return handle_gate_read(srv, args_json);
+    }
+    if (strcmp(tool_name, "gate_stats") == 0) {
+        return handle_gate_stats(srv, args_json);
     }
     if (strcmp(tool_name, "task_state") == 0) {
         return handle_task_state(srv, args_json);

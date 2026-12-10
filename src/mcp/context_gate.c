@@ -2124,7 +2124,8 @@ static void gate_usage(void) {
           "  view [--session S] [--terms T] [--dry-run] [--json] [--offset N --limit N] FILE\n"
           "  note --session S --kind prompt|search|edit|reset [--text T]\n"
           "  stats [--session S]                   JSON totals (all sessions or one)\n"
-          "  install --client=claude|codex|opencode [--project DIR]\n"
+          "  install [--client=auto|claude|codex|opencode] [--project DIR]  (auto: every agent\n"
+          "                                        found under $HOME)\n"
           "  uninstall --client=claude|codex|opencode [--project DIR]\n"
           "\n"
           "Ledger: $CBM_GATE_DIR or <cache>/gate. Set CBM_GATE=off to disable the hook.\n",
@@ -2154,6 +2155,7 @@ int cbm_cmd_gate(int argc, char **argv) {
     const char *session = getenv("CBM_GATE_SESSION");
     const char *terms = NULL;
     const char *client = "claude";
+    bool client_given = false;
     const char *kind = NULL;
     const char *text = NULL;
     const char *project = NULL;
@@ -2171,6 +2173,7 @@ int cbm_cmd_gate(int argc, char **argv) {
             terms = v;
         } else if ((v = opt_val(argc, argv, &i, "--client")) != NULL) {
             client = v;
+            client_given = true;
         } else if ((v = opt_val(argc, argv, &i, "--kind")) != NULL) {
             kind = v;
         } else if ((v = opt_val(argc, argv, &i, "--text")) != NULL) {
@@ -2342,7 +2345,30 @@ int cbm_cmd_gate(int argc, char **argv) {
         return 0;
     }
     if (strcmp(cmd, "install") == 0 || strcmp(cmd, "uninstall") == 0) {
-        return gate_install(client, project, strcmp(cmd, "uninstall") == 0);
+        bool remove = strcmp(cmd, "uninstall") == 0;
+        if (!client_given || strcmp(client, "auto") == 0) {
+            /* Every supported agent found on this machine. */
+            const char *home = getenv("HOME");
+            char probe[2048];
+            int rc = 0;
+            int found = 0;
+            static const char *const clients[] = {"claude", "codex", "opencode"};
+            static const char *const homes[] = {".claude", ".codex", ".config/opencode"};
+            for (int c = 0; c < 3; c++) {
+                snprintf(probe, sizeof(probe), "%s/%s", home ? home : ".", homes[c]);
+                struct stat st;
+                if (stat(probe, &st) == 0 && S_ISDIR(st.st_mode)) {
+                    found++;
+                    rc |= gate_install(clients[c], project, remove);
+                }
+            }
+            if (found == 0) {
+                fputs("no supported agent found; pass --client=claude|codex|opencode\n", stderr);
+                return 1;
+            }
+            return rc;
+        }
+        return gate_install(client, project, remove);
     }
     gate_usage();
     return 2;
@@ -2447,8 +2473,10 @@ static const char *OPENCODE_PLUGIN =
     "      args.delete(input.callID);\n"
     "      const file = a.filePath || a.file_path || a.path;\n"
     "      if (input.tool === \"read\") {\n"
-    "        if (!file || a.offset || a.limit) return;\n"
-    "        const r = JSON.parse(run([\"gate\", \"view\", \"--json\", \"--session\", sid, \"--\", file], directory));\n"
+    "        if (!file) return;\n"
+    "        const v = [\"gate\", \"view\", \"--json\", \"--session\", sid];\n"
+    "        if (a.offset || a.limit) v.push(\"--offset\", String((a.offset || 0) + 1), \"--limit\", String(a.limit || 2000));\n"
+    "        const r = JSON.parse(run([...v, \"--\", file], directory));\n"
     "        if ([\"focus\", \"unchanged\", \"diff\"].includes(r.mode)) output.output = r.text;\n"
     "      } else if ([\"edit\", \"write\", \"patch\", \"multiedit\"].includes(input.tool)) {\n"
     "        if (file) run([\"gate\", \"note\", \"--session\", sid, \"--kind\", \"edit\", \"--text\", file], directory);\n"
