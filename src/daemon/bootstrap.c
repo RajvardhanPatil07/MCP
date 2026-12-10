@@ -191,6 +191,10 @@ cbm_daemon_process_role_t cbm_daemon_process_role(int argc, char *const argv[]) 
         /* cost-audit reads agent transcripts outside any project and never
          * touches the daemon's indexes. */
         "cost-audit",
+        /* gate is the context-gate hook and file view: it reads one file and a
+         * per-session ledger under the cache dir, and must answer within a
+         * hook budget, so it never connects to the daemon. */
+        "gate",
     };
     /* Stop at the first top-level mode token. Tool names, flag values, and JSON
      * following `cli` are opaque user input: a search query named "install"

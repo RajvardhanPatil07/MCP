@@ -36,6 +36,7 @@
 #include "mcp/test_impact_engine.h"
 #include "cli/cli.h"
 #include "cli/cost_audit.h"
+#include "mcp/context_gate.h"
 #include "cli/runtime_settings.h"
 #include "foundation/platform.h"
 #include "cli/progress_sink.h"
@@ -1339,6 +1340,10 @@ static int handle_subcommand(int argc, char **argv, cbm_project_lock_manager_t *
         }
         if (strcmp(argv[i], "cost-audit") == 0) {
             return cbm_cmd_cost_audit(argc - i - SKIP_ONE, argv + i + SKIP_ONE);
+        }
+        if (strcmp(argv[i], "gate") == 0) {
+            cbm_mem_init(cbm_mem_ram_fraction_for_total(cbm_system_info().total_ram));
+            return cbm_cmd_gate(argc - i - SKIP_ONE, argv + i + SKIP_ONE);
         }
         if (strcmp(argv[i], "uninstall") == 0) {
             return cbm_cmd_uninstall(argc - i - SKIP_ONE, argv + i + SKIP_ONE);
