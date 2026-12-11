@@ -93,8 +93,8 @@ describe('commandPlaceholderFor', () => {
     });
 
     it('faellt auf die Gattung zurueck, statt einen Namen zu erfinden', () => {
-        expect(commandPlaceholderFor(undefined, 'type a command or ask CBM Lens...'))
-            .toBe('type a command or ask CBM Lens...');
+        expect(commandPlaceholderFor(undefined, 'type a command or ask MCP Drift...'))
+            .toBe('type a command or ask MCP Drift...');
     });
 
     it('sagt ueber der Liste, worum es geht', () => {

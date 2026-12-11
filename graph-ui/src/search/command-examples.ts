@@ -127,7 +127,7 @@ export function commandExamplesFor(symbol: string): CommandExample[] {
         {
             id: 'question',
             text: `Who calls ${symbol}?`,
-            note: 'ask CBM Lens',
+            note: 'ask MCP Drift',
             symbol,
         },
     ];
