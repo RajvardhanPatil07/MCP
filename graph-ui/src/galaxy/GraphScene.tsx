@@ -167,7 +167,7 @@ const BASE_BLOOM_INTENSITY = 1.45;
  * und ueber dem Canvas, der in ihr liegt. Dasselbe gilt im Mini-Galaxy von
  * Explore, das dieselbe Szene ist.
  */
-const CANVAS_STYLE = { background: '#0D0F12', isolation: 'isolate' } as const;
+const CANVAS_STYLE = { background: '#000000', isolation: 'isolate' } as const;
 
 /* Camera fly-to animation */
 
@@ -1128,7 +1128,7 @@ export function GraphScene({
                 powerPreference: 'high-performance',
             }}
         >
-            <color attach="background" args={['#0D0F12']} />
+            <color attach="background" args={['#000000']} />
             <ambientLight intensity={0.5} />
             <pointLight position={[500, 500, 500]} intensity={0.6} />
             <pointLight

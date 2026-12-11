@@ -55,13 +55,14 @@ describe('architecture scene palette', () => {
         expect(found).toEqual([]);
         for (const [key, value] of Object.entries(SCENE_PALETTE)) if (key !== 'fillLight') expect(bluish(value), key).toBe(false);
     });
-    it('draws the calls of Behavior and the Service map in the green of the scheme, other relationships in their own hue', () => {
+    it('draws the calls of Behavior and the Service map in the neutral accent of the scheme, other relationships in their own hue', () => {
         // Behavior shows only invocations, so its plain call needs no hue to tell it from imports or usage.
         expect(bluish(edgeColor('CALLS'))).toBe(true);
         expect(journeyEdgeColor('CALLS')).toBe(SCENE_PALETTE.call);
         expect(journeyEdgeColor('HTTP_CALLS')).toBe(edgeColor('HTTP_CALLS'));
         const [red, green, blue] = rgb(SCENE_PALETTE.call);
-        expect(green).toBeGreaterThan(Math.max(red, blue));
+        expect(Math.max(red, green, blue) - Math.min(red, green, blue)).toBeLessThan(16);
+        expect(Math.min(red, green, blue)).toBeGreaterThan(150);
         const service = { project: 'demo', manifest: 'compose.yml', line: 1, networks: [], ports: [] };
         const { graph } = layoutContainers({ services: [{ ...service, id: 'api', name: 'api', sourcePaths: ['api'] }, { ...service, id: 'db', name: 'db', image: 'postgres:16', sourcePaths: [] }],
             connections: [{ id: 'api->db', source: 'api', target: 'db', kind: 'call', protocol: 'postgres', evidence: [] }], warnings: [], unresolved: [] });

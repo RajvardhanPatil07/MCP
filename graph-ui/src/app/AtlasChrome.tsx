@@ -28,6 +28,8 @@
 import type { CSSProperties, JSX, KeyboardEvent, ReactNode, RefObject } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Bot, Boxes, Compass, FileText, Layers, Orbit, Radar, ShieldCheck } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import AtlasTree from './AtlasTree';
 import type { AtlasTreeProps } from './AtlasTree';
 import { messages } from '../i18n/messages';
@@ -40,6 +42,12 @@ import type { Workspace, Guidance } from './workspace-strings';
 import './agent-status.css';
 
 /** Ein Menuepunkt: sein Buchstaben-Kuerzel und der Rest des Wortes. */
+/** One icon per workspace in the header switcher. */
+const WORKSPACE_ICONS: Record<Workspace, LucideIcon> = {
+    explore: Compass, context: Layers, galaxy: Orbit, architecture: Boxes,
+    adr: FileText, agents: Bot, coverage: Radar, system: ShieldCheck,
+};
+
 export interface MenuItem {
     key: string;
     rest: string;
@@ -634,7 +642,13 @@ export default function AtlasChrome(props: AtlasChromeProps): JSX.Element {
                   * Klammer-Buchstabe an derselben Stelle in Phosphor.
                   */}
                 {props.onWorkspaceChange !== undefined && (
-                    <nav className="atlas-workspace-tabs" role="tablist" aria-label={workspaceStrings.navigation}>
+                    <nav className="atlas-workspace-tabs" role="tablist" aria-label={workspaceStrings.navigation}
+                        onPointerMove={(event) => {
+                            const box = event.currentTarget.getBoundingClientRect();
+                            event.currentTarget.style.setProperty('--spot-x', `${event.clientX - box.left}px`);
+                            event.currentTarget.style.setProperty('--spot-on', '1');
+                        }}
+                        onPointerLeave={(event) => event.currentTarget.style.setProperty('--spot-on', '0')}>
                         {availableWorkspaces(props.experimentalAgents).map((workspace, index) => (
                             <button type="button" role="tab" key={workspace.id} data-workspace-tab={workspace.id}
                                 tabIndex={(props.workspace ?? 'explore') === workspace.id ? 0 : -1}
@@ -650,6 +664,7 @@ export default function AtlasChrome(props: AtlasChromeProps): JSX.Element {
                                     (event.currentTarget.parentElement?.querySelectorAll('button')[next] as HTMLButtonElement | undefined)?.focus();
                                 }}
                                 onClick={() => props.onWorkspaceChange?.(workspace.id)}>
+                                {(() => { const Icon = WORKSPACE_ICONS[workspace.id]; return <Icon aria-hidden="true" />; })()}
                                 {workspace.label}
                             </button>
                         ))}

@@ -191,7 +191,7 @@ export function HierarchyEdgeLabels({ nodes, edges, layout, nameBoxes }: {
  * erst im Tooltip. Ein gestrichelter Rahmen um das ganze Band, die
  * Ueberschrift auf seiner oberen Kante, trennt es von den Spalten darueber.
  */
-const BAND_FRAME_COLOR = '#6f8f80';
+const BAND_FRAME_COLOR = '#848484';
 export function HierarchyBandLabel({ band }: { band: HierarchyBand }) {
     const frame = useMemo(() => [[band.left, band.y, -1], [band.right, band.y, -1], [band.right, band.bottom, -1], [band.left, band.bottom, -1], [band.left, band.y, -1]] as [number, number, number][],
         [band.left, band.right, band.y, band.bottom]);

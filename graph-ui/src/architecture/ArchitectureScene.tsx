@@ -35,7 +35,7 @@ export interface ArchitectureSceneProps {
 interface RenderNode extends SemanticNode { height?: number; tint?: string; measure?: SourceMeasure; hotspot?: HotspotGroup; gravity?: number; sizePercent?: number; gravityPercent?: number }
 type RenderGraph = Omit<SemanticGraph, 'nodes'> & { nodes: RenderNode[] };
 
-const PALETTE = { area: '#69e5bc', file: '#8ccff1', symbol: '#c2afff', route: '#ffc98b' } as const;
+const PALETTE = { area: '#bbbbbb', file: '#8ccff1', symbol: '#c2afff', route: '#ffc98b' } as const;
 
 function dimensions(node: RenderNode): [number, number, number] {
     if (node.footprint) return [node.footprint[0], node.height ?? 1.1, node.footprint[1]];
