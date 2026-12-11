@@ -3,7 +3,7 @@
 .container-projects select { max-width:260px; }
 .container-edge-key { display:flex; flex-wrap:wrap; gap:14px; font-size:11px; align-items:center; color:var(--spatial-muted); }
 .container-edge-key label, .container-edge-key span { display:flex; align-items:center; gap:6px; }
-.container-edge-key input { accent-color:#a9b8b1; }
+.container-edge-key input { accent-color:#b3b3b3; }
 .container-call-key { width:18px; height:2px; background:var(--arch-call); }
 .container-map .spatial-map { height:clamp(540px,64vh,820px); }
 .container-map .spatial-inspector { max-height:clamp(540px,64vh,820px); }
@@ -16,12 +16,12 @@
 .container-service-list button { text-align:left; flex:1 1 120px; max-width:240px; }
 .container-source pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:11px; padding:12px; border:1px solid var(--spatial-line); }
 .container-mode { display:flex; gap:6px; margin:16px 0; }
-.container-mode button { color:#aebeb7; border:1px solid #314c43; border-radius:6px; padding:8px 14px; background:#101b19; font:inherit; font-size:12px; cursor:pointer; }
-.container-mode button[aria-pressed=true] { color:#d9ece5; background:#243d35; border-color:#638d7b; }
+.container-mode button { color:#b8b8b8; border:1px solid #434343; border-radius:6px; padding:8px 14px; background:#171717; font:inherit; font-size:12px; cursor:pointer; }
+.container-mode button[aria-pressed=true] { color:#e6e6e6; background:#353535; border-color:#7e7e7e; }
 .container-mode button:focus-visible { outline:2px solid var(--atlas-cyan); outline-offset:3px; }
 @media(max-width:760px) { .container-projects { padding:12px; } .container-map .spatial-map { height:540px; } }
 /* A project without Compose files is an answer, not a warning; a read failure keeps the warning tone. */
 .container-discovery { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; padding:12px 20px; }
 .container-discovery p { margin:0; }
 .container-discovery[data-discovery=none], .container-discovery[data-discovery=reading] { color:var(--spatial-muted); font-size:12px; }
-.container-discovery .spatial-primary { border-color:#449e7b; background:#16322b; color:#90f0c9; }
+.container-discovery .spatial-primary { border-color:#7f7f7f; background:#292929; color:#cfcfcf; }

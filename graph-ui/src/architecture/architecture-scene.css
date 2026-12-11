@@ -28,7 +28,7 @@
     border-radius: 8px;
     background: var(--arch-label);
     color: var(--arch-label-text);
-    box-shadow: 0 5px 20px #02080566;
+    box-shadow: 0 5px 20px #06060666;
     text-align: left;
     white-space: normal;
     cursor: pointer;
@@ -36,7 +36,7 @@
 }
 
 .architecture-node-label:hover, .architecture-node-label:focus-visible { border-color: var(--arch-label-focus); outline: 2px solid color-mix(in srgb, var(--arch-label-focus) 33%, transparent); outline-offset: 2px; }
-.architecture-node-label.is-selected { border-color: var(--arch-label-focus); background: var(--arch-label-selected); box-shadow: 0 0 0 1px color-mix(in srgb, var(--arch-label-focus) 15%, transparent), 0 5px 22px #02080599; }
+.architecture-node-label.is-selected { border-color: var(--arch-label-focus); background: var(--arch-label-selected); box-shadow: 0 0 0 1px color-mix(in srgb, var(--arch-label-focus) 15%, transparent), 0 5px 22px #06060699; }
 .architecture-node-label.is-dimmed { opacity: 0.28; }
 .architecture-node-label.is-hidden { visibility: hidden; pointer-events: none; }
 .architecture-node-label strong { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; line-height: 1.35; letter-spacing: 0; }
