@@ -19,4 +19,3 @@ tests/fixtures/profile_text/*.proftext -text
 # Golden profile-map outputs: tests/test_profile_map_v2.py compares the
 # producer's LF bytes against them, so they keep their exact bytes too.
 tests/fixtures/profile_map_v2/*.tsv -text
-internal/cbm/vendored/grammars/lean/parser.c filter=lfs diff=lfs merge=lfs -text
