@@ -10,7 +10,7 @@
 # libstdc++ and would fail on an older base. Because it's static, the runtime
 # base image is arbitrary. TARGETARCH is amd64 / arm64, matching the asset names.
 
-FROM debian:bookworm-slim AS fetch
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS fetch
 ARG TARGETARCH
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl ca-certificates \
@@ -19,7 +19,7 @@ RUN apt-get update \
  && chmod +x /tmp/codebase-memory-mcp \
  && rm -rf /var/lib/apt/lists/*
 
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 COPY --from=fetch /tmp/codebase-memory-mcp /usr/local/bin/codebase-memory-mcp
 COPY --from=fetch /tmp/LICENSE /tmp/THIRD_PARTY_NOTICES.md /usr/share/doc/codebase-memory-mcp/
 ENV CBM_CACHE_DIR=/tmp/cbm
