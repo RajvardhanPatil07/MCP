@@ -1,0 +1,65 @@
+/* Design preview only: full Tailwind (with preflight) and one palette per option. Not part of the app build. */
+@import "tailwindcss";
+@import "../styles/vengeance.css";
+@source "../components";
+@source "./";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+    --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--foreground);
+    --color-destructive: var(--bad);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-good: var(--good);
+    --color-warn: var(--warn);
+    --color-bad: var(--bad);
+}
+
+:root {
+    --radius: 0.625rem;
+    --good: #60a5fa; --warn: #fbbf24; --bad: #f87171;
+}
+/* Option 1: Mono. Pure black, white is the only accent. */
+.opt-mono {
+    --background: #000; --foreground: #ededed; --card: #0a0a0a; --popover: #0a0a0a;
+    --primary: #fafafa; --primary-foreground: #0a0a0a; --secondary: #161616; --muted: #141414;
+    --muted-foreground: #8f8f8f; --accent: #1a1a1a; --border: #1f1f1f; --input: #262626; --ring: #5a5a5a;
+}
+/* Option 2: Graphite. Near-black with an indigo accent. */
+.opt-graphite {
+    --background: #09090b; --foreground: #ececf1; --card: #0f0f13; --popover: #111116;
+    --primary: #8b8cf8; --primary-foreground: #0b0b1a; --secondary: #17171d; --muted: #15151b;
+    --muted-foreground: #8b8b98; --accent: #8b8cf81a; --border: #1d1d25; --input: #25252f; --ring: #8b8cf8;
+}
+/* Option 3: Carbon. Black with an ember-orange accent. */
+.opt-carbon {
+    --background: #050505; --foreground: #eeeeee; --card: #0c0c0c; --popover: #0e0e0e;
+    --primary: #ff6b35; --primary-foreground: #160700; --secondary: #151515; --muted: #131313;
+    --muted-foreground: #8a8a8a; --accent: #ff6b3514; --border: #1d1d1d; --input: #262626; --ring: #ff6b35;
+}
+html, body, #root { height: 100%; background: #000; }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+@layer base {
+    *, ::before, ::after { border-color: var(--border); }
+}
