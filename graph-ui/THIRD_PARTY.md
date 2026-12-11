@@ -1,4 +1,4 @@
-# CBM Lens third-party notices
+# MCP Drift third-party notices
 
 This document records imported source, package licenses and optional model provenance.
 Preserve the copyright and license headers in individual source files. The npm
@@ -10,7 +10,7 @@ The initial scene was adapted from [DeusData/codebase-memory-mcp](https://github
 `feat/atlas-r1` at `bda46086`, on 2026-08-28. It is MIT licensed,
 Copyright (c) 2025 DeusData; the full license is in the repository's `LICENSE`.
 
-| Lens file | Original under `graph-ui/src` |
+| MCP Drift file | Original under `graph-ui/src` |
 | --- | --- |
 | `src/galaxy/GraphScene.tsx` | `components/GraphScene.tsx` |
 | `src/galaxy/NodeCloud.tsx` | `components/NodeCloud.tsx` |
@@ -22,7 +22,7 @@ Copyright (c) 2025 DeusData; the full license is in the repository's `LICENSE`.
 
 Adaptations include component-local canvas access, memoized scene measurements,
 frontend-specific props and types, and revised graph interaction/rendering.
-`NodeTooltipCard.tsx` is a separate implementation using Lens styling rather than
+`NodeTooltipCard.tsx` is a separate implementation using MCP Drift styling rather than
 the original Tailwind tooltip. File headers retain the initial import details;
 subsequent changes are recorded in Git history.
 

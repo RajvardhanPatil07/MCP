@@ -2,7 +2,7 @@
 
 ## Decision
 
-CBM Lens offers optional browser inference. Weights are downloaded only after the
+MCP Drift offers optional browser inference. Weights are downloaded only after the
 user opts in; they are not embedded in the executable. Model selection remains a
 user choice. Browser model IDs, fixed revisions, allowed files and licenses live in
 `src/browser-ai/model-policy.ts`; [THIRD_PARTY.md](../../THIRD_PARTY.md) documents them.

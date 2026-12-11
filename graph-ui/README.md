@@ -1,6 +1,6 @@
-# CBM Lens Beta
+# MCP Drift Beta
 
-CBM Lens is the local exploration frontend served by `codebase-memory-mcp --ui=true`.
+MCP Drift is the local exploration frontend served by `codebase-memory-mcp --ui=true`.
 It combines source, the indexed graph and optional browser inference. Source files
 are read-only; project architecture decisions can be edited in the ADR workspace.
 The frontend was contributed by Bernhard Jackiewicz as CodeAtlasWeb.

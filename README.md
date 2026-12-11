@@ -18,42 +18,42 @@
 
 **Understand your repository, from source code to the systems around it.** codebase-memory-mcp is an MCP server that connects code, documentation, configuration, and infrastructure in a persistent local knowledge graph. Use it to find an unfamiliar feature, follow a call across services, trace a deployment back to its source, or assess which parts of a project a change could affect.
 
-Give your coding agent structural context through [Model Context Protocol](https://modelcontextprotocol.io/) (MCP), or query the graph directly from the CLI. **The MCP server is the core of the project.** Its optional visual companion, **CBM Lens, is in open beta (v0.0.1)**, with a source reader, architecture maps, the Galaxy graph, coverage diagnostics, architecture decisions, and local code chat.
+Give your coding agent structural context through [Model Context Protocol](https://modelcontextprotocol.io/) (MCP), or query the graph directly from the CLI. **The MCP server is the core of the project.** Its optional visual companion, **MCP Drift, is in open beta (v0.0.1)**, with a source reader, architecture maps, the Galaxy graph, coverage diagnostics, architecture decisions, and local code chat.
 
 The native C backend exposes **17 MCP tools**, parses [languages and file formats](#language-support) with vendored grammars, and adds [Hybrid LSP](#hybrid-lsp) type resolution for supported languages. The installer supports **46 automatic or conditional client integrations**, including client configuration, skills, agent profiles, and applicable hooks. Indexing and graph queries need no hosted service or API key. Focused graph queries can reduce repeated file reads and token use; see the [measured results](#performance).
 
-[Quick start](#quick-start) · [Capabilities](#features) · [Documentation](#documentation-connected-to-code) · [Infrastructure](#infrastructure-and-deployment) · [Smart CI](#smart-ci-and-test-impact) · [Explore CBM Lens](#cbm-lens-beta-code-visualization-and-source-navigation) · [Agent setup](#agent-setup-skills-profiles-and-hooks) · [MCP tools](#mcp-tools)
+[Quick start](#quick-start) · [Capabilities](#features) · [Documentation](#documentation-connected-to-code) · [Infrastructure](#infrastructure-and-deployment) · [Smart CI](#smart-ci-and-test-impact) · [Explore MCP Drift](#mcp-drift-beta-code-visualization-and-source-navigation) · [Agent setup](#agent-setup-skills-profiles-and-hooks) · [MCP tools](#mcp-tools)
 
-> **Local processing:** Source analysis and graph storage run on your machine. CBM Lens can optionally download a model for browser AI after you enable it; inference stays on the device. The installer writes agent configuration for the clients you select. See [Security](#security) for release verification and [SECURITY.md](SECURITY.md) for reporting issues.
+> **Local processing:** Source analysis and graph storage run on your machine. MCP Drift can optionally download a model for browser AI after you enable it; inference stays on the device. The installer writes agent configuration for the clients you select. See [Security](#security) for release verification and [SECURITY.md](SECURITY.md) for reporting issues.
 
-**See the graph with CBM Lens (open beta v0.0.1).** Folders become nested platforms, files and symbols become selectable blocks, and arrows show indexed relationships. The recording opens `src/foundation` in the map of this repository, selects `arena.c` and opens its source. Height can show source size; hotspot gravity reflects static fan-in. [Still image](docs/images/lens-architecture.png).
+**See the graph with MCP Drift (open beta v0.0.1).** Folders become nested platforms, files and symbols become selectable blocks, and arrows show indexed relationships. The recording opens `src/foundation` in the map of this repository, selects `arena.c` and opens its source. Height can show source size; hotspot gravity reflects static fan-in. [Still image](docs/images/lens-architecture.png).
 
 <p align="center">
-  <img src="docs/images/lens-overview.gif" alt="CBM Lens Beta architecture walkthrough: open src/foundation, select arena.c and read its source beside the map" width="1000">
+  <img src="docs/images/lens-overview.gif" alt="MCP Drift Beta architecture walkthrough: open src/foundation, select arena.c and read its source beside the map" width="1000">
 </p>
 
 **Galaxy.** Explore the code knowledge graph in 3D. The recording follows the outgoing relationships of `cbm_arena_alloc` one layer further, switches to the hierarchy and shows the two-hop call path to `cbm_alloc`. Edge pulses show relationship direction; they do not represent live execution. [Still: two dependency layers around `cbm_max_file_bytes`](docs/images/lens-galaxy.jpg).
 
 <p align="center">
-  <img src="docs/images/lens-galaxy.gif" alt="Code knowledge graph in CBM Lens Beta Galaxy: expand cbm_arena_alloc, switch to the hierarchy and follow its call path through arena_grow to cbm_alloc" width="1000">
+  <img src="docs/images/lens-galaxy.gif" alt="Code knowledge graph in MCP Drift Beta Galaxy: expand cbm_arena_alloc, switch to the hierarchy and follow its call path through arena_grow to cbm_alloc" width="1000">
 </p>
 
 **Explore.** Browse files in an IDE-style workspace, read syntax-highlighted source in Monaco, and keep the code graph alongside it. File impact shows what depends on the open file, and Code details shows the callers and calls of the symbol under the caret. Select code to [ask the local chat about it](#chat-with-your-codebase-locally).
 
-<p align="center"><img src="docs/images/lens-explore.jpg" alt="CBM Lens Beta Explore: limits.c in the source reader beside its file impact summary and direct graph dependencies" width="1000"></p>
+<p align="center"><img src="docs/images/lens-explore.jpg" alt="MCP Drift Beta Explore: limits.c in the source reader beside its file impact summary and direct graph dependencies" width="1000"></p>
 
 <details>
 <summary>More views: system structure and behavior</summary>
 
 <p>System structure groups symbols into components and lets you inspect their dependencies.</p>
-<p align="center"><img src="docs/images/lens-system-structure.png" alt="CBM Lens Beta system structure: source groups of this repository with their dependencies, src selected" width="1000"></p>
+<p align="center"><img src="docs/images/lens-system-structure.png" alt="MCP Drift Beta system structure: source groups of this repository with their dependencies, src selected" width="1000"></p>
 
 <p>Behavior shows possible calls from a selected operation and the source evidence behind them.</p>
-<p align="center"><img src="docs/images/lens-behavior.png" alt="CBM Lens Beta Behavior view: the possible direct calls of compileCards and its declaration" width="1000"></p>
+<p align="center"><img src="docs/images/lens-behavior.png" alt="MCP Drift Beta Behavior view: the possible direct calls of compileCards and its declaration" width="1000"></p>
 
 </details>
 
-The high-resolution GIFs show CBM Lens Beta on 20 October 2026; the still images were captured on 12–13 October. All show public source from this repository. See [capture details](docs/images/README.md) for each capture's build, indexed scope and recording setup.
+The high-resolution GIFs show MCP Drift Beta on 20 October 2026; the still images were captured on 12–13 October. All show public source from this repository. See [capture details](docs/images/README.md) for each capture's build, indexed scope and recording setup.
 
 ## Why codebase-memory-mcp
 
@@ -61,10 +61,10 @@ The high-resolution GIFs show CBM Lens Beta on 20 October 2026; the still images
 - **Connect documentation to implementation**: index document sections, PDF text pages, architecture decisions, and supported references into code. Find the explanation alongside the symbol.
 - **Follow the system beyond source files**: trace supported relationships through Docker, Kubernetes, Helm, Kustomize, Terraform/OpenTofu, Terragrunt, Ansible, scripts, Make, and CI configuration.
 - **Understand a change before running it**: inspect affected symbols, compare indexed snapshots, and find related tests. [Experimental Smart CI](#smart-ci-and-test-impact) combines static relationships and per-test coverage for supported C/C++ test harnesses, falling back to broader runs when evidence is insufficient.
-- **Explore visually with CBM Lens Beta**: read source, follow call paths, inspect architecture and coverage gaps, manage architecture decisions, and ask a local model about selected code.
+- **Explore visually with MCP Drift Beta**: read source, follow call paths, inspect architecture and coverage gaps, manage architecture decisions, and ask a local model about selected code.
 - **Equip your coding agents**: `install` sets up supported client configuration, durable guidance, skills, Scout/Verify/Auditor profiles, and applicable context hooks. Support varies by client; see the [integration matrix](#multi-agent-support).
 - **Keep context local and reusable**: indexes persist between sessions, eligible active MCP sessions can keep them synchronized, and optional graph artifacts let a team share a baseline.
-- **Run a native tool on your machine**: standard releases include CBM Lens for macOS, Linux, and Windows. The native runtime needs no Docker or language runtime; parser grammars are included.
+- **Run a native tool on your machine**: standard releases include MCP Drift for macOS, Linux, and Windows. The native runtime needs no Docker or language runtime; parser grammars are included.
 
 ## Quick Start
 
@@ -73,7 +73,7 @@ The high-resolution GIFs show CBM Lens Beta on 20 October 2026; the still images
 curl -fsSL https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.sh | bash
 ```
 
-The standard native release includes CBM Lens. Start it after installation with `codebase-memory-mcp daemon start --open --port=9749`. The [Nix packages](#nix-flake) and [source builds](#build-from-source) also offer builds without the UI.
+The standard native release includes MCP Drift. Start it after installation with `codebase-memory-mcp daemon start --open --port=9749`. The [Nix packages](#nix-flake) and [source builds](#build-from-source) also offer builds without the UI.
 
 **Windows** (PowerShell):
 ```powershell
@@ -167,11 +167,11 @@ The native `install` and `uninstall` commands are the deliberate exception to th
 
 Package-manager setup (npm, PyPI, or Go) verifies and caches the native executable for that package. It does not replace the active native installation and therefore does not stop running CBM sessions. When that cached binary is executed, it still enters the same exact-build admission barrier. The shell and PowerShell installers invoke the verified candidate's native `install` command, so they do receive the full account-wide activation guarantee.
 
-The ordinary `cli` mode runs one command locally, but it is not disconnected from the daemon above: it connects to the shared coordination daemon (starting one if none is already running) for that same admission barrier plus per-project locks on graph mutations. Its connection is a `cli_session`: it does not register a project watcher or open a browser, and it holds the admission lease only for the command's lifetime. The shared daemon may serve Lens according to its UI configuration and available assets. If the command's own connection is what started the daemon, that daemon exits again once the command closes and no other session is attached; if a daemon was already running, the command simply joins and leaves it exactly as found. While the command is running, a temporary monitor separately lets activation cancel that operation and its supervised worker safely; the monitor exits with the command and never becomes a standing daemon. See [CLI Mode](#cli-mode) for details.
+The ordinary `cli` mode runs one command locally, but it is not disconnected from the daemon above: it connects to the shared coordination daemon (starting one if none is already running) for that same admission barrier plus per-project locks on graph mutations. Its connection is a `cli_session`: it does not register a project watcher or open a browser, and it holds the admission lease only for the command's lifetime. The shared daemon may serve MCP Drift according to its UI configuration and available assets. If the command's own connection is what started the daemon, that daemon exits again once the command closes and no other session is attached; if a daemon was already running, the command simply joins and leaves it exactly as found. While the command is running, a temporary monitor separately lets activation cancel that operation and its supervised worker safely; the monitor exits with the command and never becomes a standing daemon. See [CLI Mode](#cli-mode) for details.
 
-### CBM Lens Beta: code visualization and source navigation
+### MCP Drift Beta: code visualization and source navigation
 
-**CBM Lens is an optional visual companion to the MCP server, currently in open beta (v0.0.1).** Standard native releases include its browser interface, so you can launch Lens directly after installation; UI-enabled source builds include it too. It builds on [CodeAtlasWeb](graph-ui/README.md) by [Bernhard Jackiewicz](https://github.com/BernhardJackiewicz) (design and tracking in #1964). Lens is served on loopback. Browser AI downloads its optional model only after you enable it; inference stays on-device. Each panel names where its facts come from, and what the index did not record is shown as a gap. Start the local server:
+**MCP Drift is an optional visual companion to the MCP server, currently in open beta (v0.0.1).** Standard native releases include its browser interface, so you can launch MCP Drift directly after installation; UI-enabled source builds include it too. It builds on [CodeAtlasWeb](graph-ui/README.md) by [Bernhard Jackiewicz](https://github.com/BernhardJackiewicz) (design and tracking in #1964). MCP Drift is served on loopback. Browser AI downloads its optional model only after you enable it; inference stays on-device. Each panel names where its facts come from, and what the index did not record is shown as a gap. Start the local server:
 
 ```bash
 codebase-memory-mcp daemon start --open --port=9749
@@ -220,9 +220,9 @@ Questions about callers and callees, such as "Who calls cbm_pipeline_run?", are 
 
 The recording asks who calls `arena_grow` and what it calls, with both answers listed directly from the indexed graph beside the selected symbol. [Still image of a model explanation and graph answer](docs/images/lens-chat.png).
 
-<p align="center"><img src="docs/images/lens-chat.gif" alt="Chat with your codebase locally in CBM Lens Beta: callers and callees of arena_grow answered directly from the indexed graph" width="1000"></p>
+<p align="center"><img src="docs/images/lens-chat.gif" alt="Chat with your codebase locally in MCP Drift Beta: callers and callees of arena_grow answered directly from the indexed graph" width="1000"></p>
 
-The chat history is kept for 24 hours in this browser, per project. Each new message uses the source currently open in the reader; earlier source snapshots are not silently accumulated, and messages about another file or selection are not sent along. If a prompt is too long for the model, older messages are left out first; if it still does not fit, CBM Lens asks you to select less code instead of cutting the code. This chat explains the context you give it; it cannot edit files or run tools. Check its answers against the source. The small default model words things loosely, especially in languages other than English.
+The chat history is kept for 24 hours in this browser, per project. Each new message uses the source currently open in the reader; earlier source snapshots are not silently accumulated, and messages about another file or selection are not sent along. If a prompt is too long for the model, older messages are left out first; if it still does not fit, MCP Drift asks you to select less code instead of cutting the code. This chat explains the context you give it; it cannot edit files or run tools. Check its answers against the source. The small default model words things loosely, especially in languages other than English.
 
 #### Search
 
@@ -328,7 +328,7 @@ The install script placed beside the binary is **reported, not deleted**: uninst
 ## Features
 
 ### Graph & analysis
-- **Architecture overview**: `get_architecture` returns a compact summary by default. Request specific `aspects` for routes, hotspots, dependencies, clusters, or cycles. `system_structure` provides the projection used by CBM Lens and must be requested on its own.
+- **Architecture overview**: `get_architecture` returns a compact summary by default. Request specific `aspects` for routes, hotspots, dependencies, clusters, or cycles. `system_structure` provides the projection used by MCP Drift and must be requested on its own.
 - **Architecture Decision Records**: `manage_adr` persists the project's decision record across sessions; indexing also extracts supported ADR metadata and supersession from documentation files
 - **Louvain community detection**: Discovers functional modules by clustering call edges
 - **Change impact**: `detect_changes` maps uncommitted changes to affected symbols with risk classification and can report test impact with `scope: "tests"`; `compare_graphs` compares indexed snapshots
@@ -478,11 +478,11 @@ codebase-memory-mcp: executes graph query, returns structured results
 Agent: presents the call chain in plain English
 ```
 
-With MCP, your coding agent translates a question into tool calls. CBM Lens can also use an optional browser model for explanations; this does not change how the backend indexes or queries code.
+With MCP, your coding agent translates a question into tool calls. MCP Drift can also use an optional browser model for explanations; this does not change how the backend indexes or queries code.
 
 ## Performance
 
-Published backend benchmarks on Apple M3 Pro. These are separate from the CBM Lens checks:
+Published backend benchmarks on Apple M3 Pro. These are separate from the MCP Drift checks:
 
 | Operation | Time | Notes |
 |-----------|------|-------|
@@ -573,8 +573,8 @@ The flake exposes two server packages plus the standalone frontend:
 | Package | Contents |
 |---------|----------|
 | `default` (`codebase-memory-mcp`) | Standard server, no UI |
-| `codebase-memory-mcp-ui` | Server with CBM Lens embedded (`--ui=true` works) |
-| `graph-ui` | Just the built CBM Lens assets (`dist/`) |
+| `codebase-memory-mcp-ui` | Server with MCP Drift embedded (`--ui=true` works) |
+| `graph-ui` | Just the built MCP Drift assets (`dist/`) |
 
 Run directly without installing:
 
@@ -582,7 +582,7 @@ Run directly without installing:
 # Standard server
 nix run github:DeusData/codebase-memory-mcp
 
-# Server with CBM Lens embedded
+# Server with MCP Drift embedded
 nix run github:DeusData/codebase-memory-mcp#codebase-memory-mcp-ui -- --ui=true --port=9749
 # then open http://127.0.0.1:9749
 ```
@@ -631,7 +631,7 @@ running an installer.
 ### Build from Source
 
 <details>
-<summary>Prerequisites: C/C++ compiler, zlib, and Node.js for CBM Lens</summary>
+<summary>Prerequisites: C/C++ compiler, zlib, and Node.js for MCP Drift</summary>
 
 | Requirement | Check | Install |
 |-------------|-------|---------|
@@ -648,16 +648,16 @@ running an installer.
 ```bash
 git clone https://github.com/DeusData/codebase-memory-mcp.git
 cd codebase-memory-mcp
-scripts/build.sh --with-ui          # the shipped composition (CBM Lens embedded, needs Node.js)
+scripts/build.sh --with-ui          # the shipped composition (MCP Drift embedded, needs Node.js)
 scripts/build.sh                    # without the UI (development only)
 # Binary at: build/c/codebase-memory-mcp   (codebase-memory-mcp.exe on Windows)
 ```
 
-The `--with-ui` build embeds CBM Lens and the agent integration templates into the native executable. You do not need Node.js to run that executable. Optional browser model weights are downloaded separately after opt-in.
+The `--with-ui` build embeds MCP Drift and the agent integration templates into the native executable. You do not need Node.js to run that executable. Optional browser model weights are downloaded separately after opt-in.
 
 #### Tests
 
-Counts on `main` at `4d9592b5`, where CBM Lens arrived. Native and Go counts use the macOS configuration; platform-specific registrations differ.
+Counts on `main` at `4d9592b5`, where MCP Drift arrived. Native and Go counts use the macOS configuration; platform-specific registrations differ.
 
 | Suite | Count | Checked for this README |
 |---|---:|---|
@@ -947,7 +947,7 @@ that directly:
 
 `--tool-profile=lean` exposes only `context_pack`, `project_brief`, `task_state`,
 `trace_path`, `get_code_snippet`, `index_repository` and `list_projects` (1,666 tokens of tool
-catalogue per turn instead of 5,250 for the full set). CBM Lens has a **Context** workspace
+catalogue per turn instead of 5,250 for the full set). MCP Drift has a **Context** workspace
 that builds packs, shows the verdict, budget use, the code and the ranges to read, and displays
 the project brief and the task state.
 
@@ -1148,7 +1148,7 @@ Windows users: see [Windows troubleshooting](docs/WINDOWS_TROUBLESHOOTING.md) fo
 | Queries return wrong project results | Add `project="name"` parameter. Use `list_projects` to see names. |
 | Binary not found after install | Add to PATH: `export PATH="$HOME/.local/bin:$PATH"` |
 | UI not loading | Ensure you ran `--ui=true`. Check `http://localhost:9749`. |
-| CBM Lens shows "server unreachable" or "Architecture is not available yet." | Check that `?project=` names an indexed project exactly; pick it from the project menu, or see `list_projects`. Then look at **System**, tab **Logs**, or `${CBM_CACHE_DIR}/logs/ui.log`. |
+| MCP Drift shows "server unreachable" or "Architecture is not available yet." | Check that `?project=` names an indexed project exactly; pick it from the project menu, or see `list_projects`. Then look at **System**, tab **Logs**, or `${CBM_CACHE_DIR}/logs/ui.log`. |
 
 ## Hybrid LSP
 
@@ -1207,7 +1207,7 @@ src/
   discover/           File discovery (.gitignore, .cbmignore, symlink handling)
   watcher/            Background auto-sync (git polling, adaptive intervals)
   traces/             Runtime trace ingestion
-  ui/                 Local HTTP server + embedded CBM Lens frontend
+  ui/                 Local HTTP server + embedded MCP Drift frontend
   foundation/         Platform abstractions (threads, filesystem, logging, memory)
 graph-ui/             CodeAtlasWeb: React, Monaco, and Three.js browser frontend
 internal/cbm/         Vendored tree-sitter grammars (165 languages) + AST extraction engine
