@@ -1,5 +1,15 @@
 # Security Policy
 
+## This fork
+
+This repository is a fork of [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp). The rest of this document is the upstream policy. It describes upstream releases and the upstream maintainer's reporting channels.
+
+- **Code added by this fork** (`context_pack`, `project_brief`, `task_state`, the context gate and its hooks, `cost-audit`, and the MCP Drift changes): report privately through this repository's [private vulnerability reporting](https://github.com/RajvardhanPatil07/MCP/security/advisories/new). Do not open a public issue.
+- **Code inherited from upstream**: report it to upstream as described below, unless the problem exists only in this fork.
+- **Releases**: this fork publishes no binaries. The release verification below (VirusTotal, SLSA provenance, Sigstore signatures, checksums) applies to upstream releases only. Build this fork from source.
+
+The context gate installs hooks into the project's own agent configuration (`gate install`). The hooks only change the text of file-read results that enter the agent's context. They fail open, and `CBM_GATE=off` turns them off.
+
 ## Transparency & Disclaimer
 
 codebase-memory-mcp interacts deeply with your filesystem. It reads source files across your entire codebase, writes to agent configuration files, and spawns background processes. This is inherent to what it does — not a bug.
