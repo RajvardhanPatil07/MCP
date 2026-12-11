@@ -1,0 +1,317 @@
+/*
+ * Mono: the MCP Drift look. Pure black, white as the only accent, quiet
+ * borders and a sans-serif interface. Loaded after every other stylesheet
+ * (main.tsx), so the rules here are the last word on the shared chrome. The
+ * palette itself lives in tokens.css; this file adjusts shape and spacing.
+ */
+
+:root {
+    --mono-border: #1f1f1f;
+    --mono-border-strong: #2e2e2e;
+    --mono-hover: #141414;
+    --mono-radius: 8px;
+    --mono-radius-sm: 6px;
+}
+
+::selection { background: #ffffff2e; color: #fff; }
+* { scrollbar-color: #2a2a2a transparent; scrollbar-width: thin; }
+
+/* ------------------------------------------------------------- Header --- */
+
+.atlas-header {
+    height: 56px;
+    min-height: 56px;
+    padding: 0 20px;
+    gap: 14px;
+    background: color-mix(in srgb, #000 82%, transparent);
+    backdrop-filter: blur(16px) saturate(140%);
+    border-bottom: 1px solid var(--mono-border);
+    box-shadow: none;
+}
+.atlas-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-family: var(--atlas-ui-font);
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: .06em;
+    color: var(--atlas-fg);
+    text-shadow: none;
+    white-space: nowrap;
+}
+.atlas-brand::before {
+    content: 'M';
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: #fff;
+    color: #000;
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: -.04em;
+    box-shadow: 0 0 0 1px #ffffff26, 0 4px 14px -4px #ffffff40;
+}
+.atlas-brand-beta {
+    margin-left: 2px;
+    padding: 1px 7px;
+    border: 1px solid var(--mono-border-strong);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--atlas-dim);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+}
+.atlas-version { font: 10px var(--atlas-mono); color: #5c5c5c; }
+
+/* The workspace switcher is a pill with a light that follows the pointer. */
+.atlas-workspace-tabs {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0;
+    height: 38px;
+    margin-left: 10px;
+    padding: 0 4px;
+    border: 1px solid var(--mono-border);
+    border-radius: 999px;
+    background: color-mix(in srgb, #0a0a0a 85%, transparent);
+    box-shadow: inset 0 1px 0 #ffffff0a, 0 8px 30px -14px #000;
+    overflow: hidden;
+    isolation: isolate;
+}
+.atlas-workspace-tabs::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(110px circle at var(--spot-x, -200px) 100%, #ffffff22, transparent 60%);
+    opacity: var(--spot-on, 0);
+    transition: opacity .25s;
+    pointer-events: none;
+}
+.atlas-workspace-tabs button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 30px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: #8f8f8f;
+    font: 500 13px var(--atlas-ui-font);
+    letter-spacing: -.005em;
+    box-shadow: none;
+    transition: color .15s, background .15s;
+}
+.atlas-workspace-tabs button svg { width: 14px; height: 14px; opacity: .8; }
+.atlas-workspace-tabs button:hover { color: #fff; background: transparent; }
+.atlas-workspace-tabs button[aria-selected=true] {
+    color: #fff;
+    background: #ffffff0f;
+    border-color: transparent;
+    box-shadow: inset 0 0 0 1px #ffffff14;
+}
+.atlas-workspace-tabs button[aria-selected=true]::after {
+    content: '';
+    position: absolute;
+    left: 22%;
+    right: 22%;
+    bottom: -4px;
+    height: 2px;
+    border-radius: 2px;
+    background: radial-gradient(closest-side, #fff, transparent);
+}
+.atlas-workspace-tabs button:focus-visible { outline: 2px solid #ffffff80; outline-offset: -2px; }
+
+.atlas-daemon-action { border-radius: 999px; padding: 6px 10px; color: var(--atlas-dim); }
+.atlas-daemon-action:hover { color: var(--atlas-fg); background: var(--mono-hover); }
+.atlas-daemon-action[data-state=connected] > span { background: #fff; box-shadow: 0 0 8px #ffffffb0; }
+
+.atlas-search-action {
+    height: 32px;
+    min-width: 200px;
+    justify-content: space-between;
+    padding: 0 6px 0 10px;
+    border: 1px solid var(--mono-border);
+    border-radius: var(--mono-radius);
+    background: #0a0a0a;
+    color: var(--atlas-dim);
+    font-size: 13px;
+}
+.atlas-search-action:hover { color: var(--atlas-fg); border-color: var(--mono-border-strong); }
+.atlas-search-action kbd {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: #1a1a1a;
+    color: #a1a1a1;
+    font: 500 10.5px var(--atlas-ui-font);
+}
+
+.atlas-project-switcher > summary {
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--mono-border);
+    border-radius: var(--mono-radius);
+    background: #0a0a0a;
+}
+.atlas-project-switcher > summary:hover, .atlas-project-switcher[open] > summary { background: var(--mono-hover); border-color: var(--mono-border-strong); }
+.atlas-project-switcher-name { color: var(--atlas-fg); font-weight: 500; }
+.atlas-project-picker { border: 1px solid var(--mono-border-strong); border-radius: 12px; background: #0a0a0a; box-shadow: 0 24px 60px -12px #000, 0 0 0 1px #ffffff08; }
+.atlas-project-picker input { border-radius: var(--mono-radius-sm); border-color: var(--mono-border); }
+.atlas-project-picker input:focus { outline: none; border-color: #5a5a5a; box-shadow: 0 0 0 3px #ffffff14; }
+.atlas-project-picker button, .atlas-project-results button { border-radius: var(--mono-radius-sm); }
+.atlas-project-results button:hover, .atlas-project-results button[aria-current=true] { background: var(--mono-hover); border-color: var(--mono-border); }
+.atlas-project-result-name small { color: var(--atlas-dim); }
+
+.atlas-agent-controls { gap: 0; border: 1px solid var(--mono-border); border-radius: var(--mono-radius); overflow: hidden; background: #0a0a0a; }
+.atlas-agent-controls .atlas-browser-ai-action, .atlas-agent-chat-toggle { border: 0; border-radius: 0; height: 32px; color: var(--atlas-dim); background: transparent; }
+.atlas-agent-controls .atlas-browser-ai-action:hover, .atlas-agent-chat-toggle:hover, .atlas-agent-chat-toggle[aria-expanded="true"] { color: #fff; background: var(--mono-hover); }
+.atlas-agent-controls .atlas-browser-ai-action[data-state=active] > span { background: #fff; }
+.atlas-agent-controls button + button { border-left: 1px solid var(--mono-border); }
+
+/* --------------------------------------------------- Shell and panels --- */
+
+.atlas-shell { background: #000; }
+.atlas-statusbar {
+    height: 30px;
+    padding: 0 20px;
+    align-items: center;
+    background: #000;
+    border-top: 1px solid var(--mono-border);
+    color: #6b6b6b;
+    font-family: var(--atlas-ui-font);
+    font-size: 11px;
+}
+.atlas-statusbar [data-state='ok'] b { color: #fff; }
+.atlas-status-details > summary { color: #6b6b6b; }
+.atlas-status-details > summary:hover { color: var(--atlas-fg); }
+
+.atlas-tabs-bar { background: #000; border-bottom: 1px solid var(--mono-border); }
+.atlas-tab { border-radius: 6px 6px 0 0; }
+.atlas-tab[data-active=true] { background: #0a0a0a; box-shadow: inset 0 -1px 0 #fff; }
+.atlas-tab-dot { color: #fff; }
+.atlas-breadcrumb { background: #000; border-bottom: 1px solid var(--mono-border); font-family: var(--atlas-ui-font); }
+.atlas-breadcrumb-leaf { color: #fff; }
+
+/* Explorer tree. */
+.atlas-tree { background: #000; border-right: 1px solid var(--mono-border); }
+.atlas-tree-row[aria-selected=true], .atlas-tree-row[data-active=true] { background: #161616; box-shadow: inset 2px 0 0 #fff; }
+
+/* Splitters stay findable but quiet. */
+[data-testid^="atlas-split"] { background: var(--mono-border); }
+[data-testid^="atlas-split"]:hover, [data-testid^="atlas-split"]:focus-visible { background: #5a5a5a; }
+
+/* The task workspaces (Architecture, ADR, Coverage, System) share one page frame. */
+.atlas-alternate-workspace { background: #000; }
+.atlas-architecture { background-color: #000; background-image: radial-gradient(#ffffff0d 1px, transparent 1px); background-size: 22px 22px; }
+.atlas-architecture h1::before { content: none; }
+.atlas-architecture h1, .cbm-page-head h2 { font-family: var(--atlas-ui-font); font-weight: 600; letter-spacing: -.025em; color: #fff; }
+.atlas-architecture h2, .cbm-activity-inspector h3 { color: #8f8f8f; font-family: var(--atlas-ui-font); letter-spacing: .08em; }
+
+/* -------------------------------------------- Controls, everywhere --- */
+
+.atlas-shell :is(button, select, input, textarea, summary):focus-visible { outline: 2px solid #ffffff80; outline-offset: 2px; }
+.atlas-shell :is(input, textarea, select):not([data-slot]) { border-radius: var(--mono-radius-sm); }
+.cbm-primary:not([data-slot]) { background: #fff; color: #000; border-color: #fff; border-radius: var(--mono-radius-sm); }
+.cbm-primary:not([data-slot]):hover { background: #e5e5e5; }
+kbd { font-family: var(--atlas-ui-font); }
+
+/* ----------------------------------------------------- Welcome dialog --- */
+
+.cbm-welcome-backdrop { background: radial-gradient(ellipse at 50% 30%, #0d0d0df2, #000000f7 70%); }
+.cbm-welcome { border-color: var(--mono-border-strong); background: linear-gradient(180deg, #0f0f0f, #0a0a0a); box-shadow: 0 0 0 1px #000, 0 40px 120px -20px #000, inset 0 1px #ffffff12; }
+.cbm-welcome::before { background: linear-gradient(90deg, transparent, #ffffffb0, transparent); }
+.cbm-welcome .cbm-welcome-eyebrow { border-color: var(--mono-border-strong); background: #141414; color: #a1a1a1; }
+.cbm-welcome-pulse { background: #fff; box-shadow: 0 0 8px #fff; }
+.cbm-welcome-choices button { border-color: var(--mono-border); background: #0d0d0d; }
+.cbm-welcome-choices button:hover { border-color: var(--mono-border-strong); background: #141414; }
+.cbm-welcome-choices button[aria-pressed=true] { border-color: #ffffff66; background: #161616; box-shadow: 0 0 0 3px #ffffff0d; }
+.cbm-welcome-icon { border-color: var(--mono-border); background: #141414; color: #8f8f8f; }
+.cbm-welcome-choices button:hover .cbm-welcome-icon, .cbm-welcome-icon.is-selected { color: #000; background: #fff; border-color: #fff; }
+.cbm-welcome .cbm-primary { box-shadow: 0 8px 30px -10px #ffffff80; }
+
+/* ------------------------------------------- Task workspace surfaces --- */
+
+/* Page backgrounds are pure black; content sits on #0a0a0a cards. */
+.system-workspace, .diagnostics-panel, .adr-workspace, .atlas-galaxy { background: #000; }
+.system-workspace, .diagnostics-panel, .adr-workspace { color: var(--atlas-fg); font-family: var(--atlas-ui-font); }
+.system-workspace h1, .system-workspace h2, .diagnostics-panel h1, .diagnostics-panel h2, .adr-workspace h1, .adr-workspace h2 { letter-spacing: -.025em; color: #fff; }
+
+.system-metrics article, .system-workspace section > table, .system-panel, .system-workspace .system-card {
+    background: #0a0a0a;
+    border: 1px solid var(--mono-border);
+    border-radius: 12px;
+}
+.system-workspace table, .atlas-arch-table, .cbm-chat-markdown table { border-collapse: collapse; }
+.system-workspace thead th, .atlas-arch-table th { color: #8f8f8f; font-weight: 500; font-size: 12px; border-bottom: 1px solid var(--mono-border); }
+.system-workspace tbody :is(td, th), .atlas-arch-table td { border-bottom: 1px solid #161616; }
+.system-workspace tbody tr:hover, .atlas-arch-table tbody tr:hover { background: #0f0f0f; }
+
+/* One button shape for the task workspaces: shadcn "outline". */
+:is(.system-workspace, .diagnostics-panel, .daemon-alerts, .adr-workspace, .atlas-architecture, .atlas-galaxy, .cbm-config-dialog, .atlas-graph-exploration) button:not([data-slot]):not([role=tab]):not(.atlas-twin-row-activate):not(.atlas-arch-tab) {
+    border: 1px solid var(--mono-border-strong);
+    border-radius: var(--mono-radius-sm);
+    background: #0a0a0a;
+    color: var(--atlas-fg);
+    box-shadow: 0 1px 0 #ffffff08 inset;
+    transition: background .15s, border-color .15s, color .15s;
+}
+:is(.system-workspace, .diagnostics-panel, .daemon-alerts, .adr-workspace, .atlas-architecture, .atlas-galaxy, .cbm-config-dialog, .atlas-graph-exploration) button:not([data-slot]):not([role=tab]):not(.atlas-arch-tab):not(:disabled):hover {
+    background: #161616;
+    border-color: #3a3a3a;
+    color: #fff;
+}
+/* Selected toggles and the primary action read as white. */
+:is(.system-workspace, .adr-workspace, .atlas-architecture, .atlas-galaxy, .atlas-graph-exploration) button:is([aria-pressed=true], [aria-selected=true], [data-active=true]):not([data-slot]):not([role=tab]):not(.atlas-twin-row-activate):not(.atlas-arch-tab):not(.atlas-arch-x) {
+    background: #fff;
+    border-color: #fff;
+    color: #000;
+}
+.system-tabs button { border: 0 !important; background: transparent !important; box-shadow: none !important; color: #8f8f8f !important; }
+.system-tabs button:hover { color: #fff !important; background: #0f0f0f !important; }
+.system-tabs button[aria-selected='true'] { color: #fff !important; background: #141414 !important; box-shadow: inset 2px 0 0 #fff !important; }
+.adr-outline button { border: 0 !important; background: transparent !important; box-shadow: none !important; }
+.adr-outline button:hover { background: #141414 !important; }
+
+/* Inputs and selects. */
+:is(.system-workspace, .diagnostics-panel, .adr-workspace, .atlas-architecture, .atlas-galaxy, .cbm-config-dialog, .atlas-graph-exploration) :is(input:not([type=checkbox]):not([type=radio]), select, textarea):not([data-slot]) {
+    border: 1px solid var(--mono-border-strong);
+    border-radius: var(--mono-radius-sm);
+    background: #0a0a0a;
+    color: var(--atlas-fg);
+}
+:is(input:not([type=checkbox]):not([type=radio]), select, textarea):not([data-slot]):focus { outline: none; border-color: #5a5a5a; box-shadow: 0 0 0 3px #ffffff12; }
+input[type=checkbox], input[type=radio] { accent-color: #fff; }
+
+/* Architecture: tab row and panels. */
+.atlas-architecture .atlas-arch-tab { border: 0; border-radius: 0; background: transparent; color: #8f8f8f; box-shadow: none; }
+.atlas-architecture .atlas-arch-tab:hover { color: #fff; background: transparent; }
+.atlas-architecture .atlas-arch-tab[aria-pressed=true] { color: #fff; box-shadow: inset 0 -2px 0 #fff; background: transparent; }
+.atlas-architecture { --atlas-panel: #0a0a0a; --atlas-panel-raised: #111; }
+.atlas-architecture h1, .atlas-architecture [class*=title] { color: #fff; }
+.atlas-architecture section, .atlas-arch-panel { border-color: var(--mono-border); }
+
+/* Coverage chips and details. */
+.diagnostics-panel .diagnostics-count, .diagnostics-panel [class*=count] { border-radius: 999px; }
+.diagnostics-panel details > summary { cursor: pointer; color: var(--atlas-fg); }
+
+/* Galaxy legend, overlays and labels. */
+.atlas-galaxy-legend, .atlas-galaxy-overlay, .atlas-galaxy-panel { background: color-mix(in srgb, #0a0a0a 88%, transparent); border-color: var(--mono-border); border-radius: 10px; backdrop-filter: blur(10px); }
+
+/* Chat dock and dialogs. */
+.cbm-chat-dock, .atlas-chat-column { background: #000; border-color: var(--mono-border); }
+.cbm-config-dialog, [role=dialog]:not(.cbm-welcome) { border-color: var(--mono-border-strong); border-radius: 14px; background: #0a0a0a; box-shadow: 0 30px 90px -20px #000; }
+.atlas-architecture :is(.spatial-architecture, .system-architecture, .behavior-journey) { background: #0a0a0a; border-color: var(--mono-border); }
+.atlas-architecture .architecture-scene { background: #050505; }
+.atlas-architecture .spatial-heading h2 { color: #fff; font-size: 22px; letter-spacing: -.025em; text-transform: none; }

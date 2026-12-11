@@ -15,34 +15,34 @@
  */
 
 :root {
-    /* Grundflaechen: fast schwarz, die Panels nur eine Spur abgesetzt. */
-    --atlas-bg: #0a0e0d;
-    --atlas-panel: #0f1513;
-    --atlas-panel-raised: #131b18;
-    --atlas-line: #243a30;
+    /* Mono: pure black surfaces, each panel one step lighter. */
+    --atlas-bg: #000000;
+    --atlas-panel: #0a0a0a;
+    --atlas-panel-raised: #111111;
+    --atlas-line: #1f1f1f;
 
-    /* Der eine Akzent. Marke, aktiver Tab, Primaeraktionen, Schritt-Badges. */
-    --atlas-phosphor: #33ff99;
-    --atlas-phosphor-mute: #1f7f4c;
-    --atlas-grid: color-mix(in srgb, var(--atlas-phosphor) 4%, transparent);
-    --atlas-glow: color-mix(in srgb, var(--atlas-phosphor) 16%, transparent);
+    /* The one accent is white. The role names stay so no component changes. */
+    --atlas-phosphor: #fafafa;
+    --atlas-phosphor-mute: #3f3f3f;
+    --atlas-grid: color-mix(in srgb, #ffffff 3%, transparent);
+    --atlas-glow: color-mix(in srgb, #ffffff 8%, transparent);
 
-    /* Gedaempftes Gruen-Grau: alles, was da ist, aber nicht ruft. */
-    --atlas-dim: #9eb5a8;
-    --atlas-fg: #dce8e1;
+    /* Text: secondary grey and primary near-white. */
+    --atlas-dim: #8f8f8f;
+    --atlas-fg: #ededed;
 
-    /* Sekundaerakzent: Symbolnamen, Bezeichner, Verweise. */
-    --atlas-cyan: #66d9e8;
+    /* Secondary accent for identifiers and references: a cool light grey. */
+    --atlas-cyan: #d4d4d8;
 
-    /* Sparsam: Fehlerpfade, "may raise", verweigerte Faehigkeiten. */
-    --atlas-alarm: #ff5f8f;
+    /* Sparingly: failure paths, "may raise", denied capabilities. */
+    --atlas-alarm: #f87171;
 
-    /* Aktive Zeile im Baum und im Editor: dunkelgruener Balken. */
-    --atlas-select: #12251d;
+    /* Active row in the tree and the editor. */
+    --atlas-select: #1a1a1a;
 
     --atlas-mono: ui-monospace, SFMono-Regular, "SF Mono", "JetBrains Mono",
         Menlo, Consolas, "Liberation Mono", monospace;
-    --atlas-ui-font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --atlas-ui-font: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
     --atlas-font: var(--atlas-ui-font);
     --atlas-font-size: 13px;
     --atlas-line-height: 1.6;

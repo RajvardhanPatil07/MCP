@@ -1,0 +1,41 @@
+/*
+ * Styles the Vengeance UI components expect from their Next.js setup
+ * (styled-jsx blocks and the vengeance theme), written out for Vite.
+ */
+
+/* border-beam */
+@keyframes border-beam {
+    100% { offset-distance: 100%; }
+}
+
+/* spotlight-navbar */
+.spotlight-nav {
+    --spotlight-color: rgba(255, 255, 255, 0.12);
+    --ambience-color: rgba(255, 255, 255, 0.95);
+}
+.spotlight-nav-bg { background: color-mix(in srgb, var(--card, #0a0a0a) 80%, transparent); backdrop-filter: blur(12px); }
+.glass-border { border: 1px solid var(--border, #ffffff1a); }
+.spotlight-nav-shadow { box-shadow: 0 1px 0 #ffffff0d inset, 0 8px 30px -12px #000; }
+
+/* glow-border-card: a rotating conic ring, masked to the border box. */
+@property --glow-angle {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
+}
+@keyframes glow-spin {
+    to { --glow-angle: 360deg; }
+}
+.glow-conic {
+    border-color: transparent;
+    background: conic-gradient(from var(--glow-angle), var(--glow-color-1), var(--glow-color-2), var(--glow-color-3), var(--glow-color-4),
+        var(--glow-color-5), var(--glow-color-6), var(--glow-color-7), var(--glow-color-8), var(--glow-color-9), var(--glow-color-10)) border-box;
+    mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0) border-box;
+    mask-composite: exclude;
+    animation: glow-spin var(--glow-animation-duration, 4s) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .glow-conic { animation: none; }
+    [class*="border-beam"]::after { animation: none !important; }
+}

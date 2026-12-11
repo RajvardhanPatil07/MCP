@@ -2356,7 +2356,7 @@ button.atlas-galaxy-legend-swatch:hover {
     position: relative;
     flex: 1 1 auto;
     min-height: 0;
-    background: #0d0f12;
+    background: #000;
 }
 
 .atlas-galaxy-scene canvas {
@@ -2402,7 +2402,7 @@ button.atlas-galaxy-legend-swatch:hover {
     justify-content: center;
     margin: 0;
     padding: 18px;
-    background: #0d0f12;
+    background: #000;
     color: var(--atlas-dim);
     text-align: center;
 }
@@ -5042,8 +5042,8 @@ button.atlas-pseudocode-target:focus-visible {
     background-image:
         linear-gradient(to bottom, var(--atlas-scroll-ground) 40%, transparent),
         linear-gradient(to top, var(--atlas-scroll-ground) 40%, transparent),
-        linear-gradient(to bottom, rgba(51, 255, 153, 0.22), transparent),
-        linear-gradient(to top, rgba(51, 255, 153, 0.22), transparent);
+        linear-gradient(to bottom, rgba(182, 182, 182, 0.22), transparent),
+        linear-gradient(to top, rgba(182, 182, 182, 0.22), transparent);
     background-position: center top, center bottom, center top, center bottom;
     background-size: 100% 14px, 100% 14px, 100% 6px, 100% 6px;
     background-repeat: no-repeat;
