@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { defineConfig, type ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { licenseBuildInventory } from './tools/license-build-inventory';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
@@ -75,7 +76,9 @@ const uiBackendProxy = (): ProxyOptions => ({
 });
 
 export default defineConfig({
-  plugins: [react(), licenseInventory.app],
+  plugins: [react(), tailwindcss(), licenseInventory.app],
+  // shadcn/ui components import through `@/` (components.json).
+  resolve: { alias: { '@': join(projectRoot, 'src') } },
   worker: { format: 'es', plugins: licenseInventory.workers },
   define: {
     __ATLAS_VERSION__: JSON.stringify(atlasVersion()),
@@ -101,5 +104,8 @@ export default defineConfig({
     // Render-Tests schalten per Docblock auf jsdom um.
     environment: 'node',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'tools/**/*.test.mjs'],
+    // Ab Node 25 ist Web Storage eingebaut; ohne --localstorage-file liefert
+    // das globale localStorage undefined und verdeckt das von jsdom.
+    execArgv: 'localStorage' in globalThis ? ['--no-experimental-webstorage'] : [],
   },
 });

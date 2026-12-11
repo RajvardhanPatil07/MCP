@@ -6,8 +6,11 @@ import { installUiLog } from './app/ui-log-install';
 // Kosmetik: eine Regel, die eine noch nicht definierte Variable liest, faellt
 // still auf ihren Initialwert zurueck.
 import './styles/tokens.css';
+import './styles/shadcn.css';
 import './styles/terminal.css';
 import './styles/workspace.css';
+// Last: the Mono look adjusts the shared chrome after every other sheet.
+import './styles/mono.css';
 
 // Before anything else can fail: the console keeps printing, and from here
 // on a copy of every line, every uncaught error and every failed request
