@@ -855,8 +855,11 @@ static void render_focus(const lines_t *L, gdef_t *defs, int nd, const char *pat
         if (defs[d].leaf && defs[d].chosen) {
             shown++;
             if (defs[d].name && nk + strlen(defs[d].name) + 4 < names_size && shown <= 6) {
-                nk += (size_t)snprintf(names + nk, names_size - nk, "%s%s", nk ? ", " : "",
-                                       defs[d].name);
+                int w = snprintf(names + nk, names_size - nk, "%s%s", nk ? ", " : "",
+                                 defs[d].name);
+                if (w > 0 && (size_t)w < names_size - nk) {
+                    nk += (size_t)w;
+                }
             }
         }
     }

@@ -33,6 +33,10 @@ concurrency:
 
 jobs:
   publish:
+    # Upstream's team artifact; it fails upstream too (the frozen graph refuses
+    # the parse timeouts in tools/tree-sitter-*/parser.c). This fork does not
+    # use PR test selection, so skip it here.
+    if: github.repository == 'DeusData/codebase-memory-mcp'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
